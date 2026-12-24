@@ -36,7 +36,7 @@ pub use audio::{
     distance_attenuation, evaluate_curve, lateral_pan,
 };
 pub use combat::{
-    ActorCollisionBounds, ActorTarget, Combatant, HitOutcome, Inventory, WeaponRuntime,
+    ActorCollisionBounds, ActorTarget, Combatant, HitOutcome, HitSurface, Inventory, WeaponRuntime,
 };
 pub use effects::{
     EFFECT_SPRITES, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst,

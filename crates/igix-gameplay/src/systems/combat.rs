@@ -5,6 +5,19 @@ use std::collections::BTreeMap;
 use crate::definitions::{MaterialDefinition, WeaponDefinition};
 use crate::player::{CollisionWorld, WorldVector};
 
+/// Maximum penetrable world interactions recorded by one hitscan ray.
+///
+/// Recovered `ProcessGunShotEntry` keeps up to ten impact records per shot.
+const MAX_HIT_SURFACES: usize = 10;
+
+/// Advance past one penetrated surface to avoid re-hitting its triangle.
+///
+/// Recovered `ProcessGunShotEntry` advances `20.48` raw units along the ray.
+const PENETRATION_STEP_METRES: f64 = 20.48 / 4096.0;
+
+/// Golden-ratio offset deriving later surface penetration rolls from one shot roll.
+const SURFACE_ROLL_STEP: f64 = 0.618_033_988_749_894_9;
+
 /// Logical 30 Hz firing cadence example.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WeaponRuntime {
@@ -127,26 +140,42 @@ struct NearestActorHit {
     damage: f32,
 }
 
-/// Result of one hitscan query.
+/// One world-surface interaction along a hitscan ray.
 #[derive(Debug, Clone, PartialEq)]
-pub struct HitOutcome {
-    /// Target actor id when hit.
-    pub target: Option<i32>,
-
+pub struct HitSurface {
     /// Resolved surface material table index when the hit matched a loaded material.
     pub material_index: Option<usize>,
 
     /// Resolved surface material name when the hit matched a loaded material.
     pub material_name: Option<String>,
 
-    /// Distance to hit in metres.
+    /// Distance from the shot origin to this surface in metres.
     pub distance: f64,
 
-    /// Whether the ray penetrated the struck surface according to authored material response.
+    /// World-space surface intersection point.
+    pub point: WorldVector,
+
+    /// World-space surface normal facing the incoming ray.
+    pub normal: WorldVector,
+
+    /// Whether the shot continued through this surface according to material response.
     pub penetrated: bool,
 
     /// Authored ricochet chance computed for this surface angle.
     pub ricochet_chance: f32,
+
+    /// Whether the sampled ricochet roll selected a ricochet at this surface.
+    pub ricochets: bool,
+}
+
+/// Result of one hitscan query.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HitOutcome {
+    /// Target actor id when hit.
+    pub target: Option<i32>,
+
+    /// Distance to the final ray endpoint or actor impact in metres.
+    pub distance: f64,
 
     /// Whether the sampled ricochet roll selected a ricochet.
     pub ricochets: bool,
@@ -154,17 +183,17 @@ pub struct HitOutcome {
     /// Damage applied after weapon and material rules.
     pub damage: f32,
 
-    /// Whether the ray struck world geometry before any target.
+    /// Whether the ray struck any world geometry before the final endpoint.
     pub world_hit: bool,
 
-    /// World-space endpoint of the fired ray or actor impact.
+    /// Final world-space ray endpoint or actor impact.
     pub point: WorldVector,
-
-    /// World-space surface normal of the hit, when available.
-    pub normal: WorldVector,
 
     /// Normalized ray direction in world space.
     pub direction: WorldVector,
+
+    /// Ordered world-surface interactions along the traversed ray.
+    pub surfaces: Vec<HitSurface>,
 }
 
 impl WeaponRuntime {
@@ -233,9 +262,9 @@ impl Combatant {
     }
 }
 
-/// Finds the nearest actor sphere intersected within one ray range.
+/// Finds the nearest actor sphere intersected within one ray range from `start`.
 fn nearest_actor_hit(
-    origin: WorldVector,
+    start: WorldVector,
     direction: WorldVector,
     range: f64,
     weapon: &WeaponDefinition,
@@ -244,16 +273,20 @@ fn nearest_actor_hit(
     let mut nearest: Option<NearestActorHit> = None;
 
     for target in targets {
-        let offset = target.center.minus(origin);
+        let offset = target.center.minus(start);
         let projection = offset.x * direction.x + offset.y * direction.y + offset.z * direction.z;
 
         if projection < 0.0 || projection > range {
             continue;
         }
 
-        let closest = origin.offset_by(direction.scale(projection));
+        let closest = start.offset_by(direction.scale(projection));
 
-        if target.center.minus(closest).length() <= target.radius {
+        if target.center.minus(closest).length() <= target.radius
+            && nearest
+                .as_ref()
+                .is_none_or(|current| projection < current.distance)
+        {
             // Each pellet is queried separately by the firing caller; multiply
             // by `Bullets/Round` at the caller's pellet loop, not per ray.
             let amount = weapon.identity.damage_factor;
@@ -269,9 +302,18 @@ fn nearest_actor_hit(
     nearest
 }
 
+/// Derives one surface penetration roll from the shot roll and surface index.
+fn surface_penetration_roll(shot_roll: f64, surface_index: usize) -> f64 {
+    if surface_index == 0 {
+        shot_roll
+    } else {
+        (shot_roll + surface_index as f64 * SURFACE_ROLL_STEP).rem_euclid(1.0)
+    }
+}
+
 #[bon::bon]
 impl HitOutcome {
-    /// Fires one hitscan ray against actor spheres and world triangles.
+    /// Fires one hitscan ray through actor spheres and material-rated world triangles.
     #[builder(start_fn = builder, finish_fn = build)]
     pub fn fire(
         origin: WorldVector,
@@ -287,60 +329,114 @@ impl HitOutcome {
         #[builder(default = 1.0)] ricochet_roll: f64,
     ) -> Self {
         let direction = direction.normalized();
-        let mut best_distance = range;
-        let mut best_target: Option<(i32, f32)> = None;
-        let mut best_material: Option<&MaterialDefinition> = None;
-        let mut normal = direction.scale(-1.0);
+        let range = range.max(0.0);
+        let mut surfaces = Vec::new();
+        let mut target_hit: Option<(i32, f32)> = None;
+        let mut endpoint = origin.offset_by(direction.scale(range));
+        let mut endpoint_distance = range;
+        let mut ricochets = false;
+        let mut start = origin;
+        let mut travelled = 0.0;
+        let mut remaining = range;
 
-        if let Some(hit) = nearest_actor_hit(origin, direction, best_distance, weapon, targets) {
-            best_distance = hit.distance;
-            best_target = Some((hit.target_id, hit.damage));
-        }
+        for surface_index in 0..MAX_HIT_SURFACES {
+            if remaining <= f64::EPSILON {
+                break;
+            }
 
-        let ray_end = origin.offset_by(direction.scale(best_distance.min(range)));
-        let mut world_hit = false;
+            let end = start.offset_by(direction.scale(remaining));
+            let actor_hit = nearest_actor_hit(start, direction, remaining, weapon, targets);
+            let world_hit = world.segment_hit(start, end);
+            let actor_before_world = match (&actor_hit, &world_hit) {
+                (Some(actor), Some(world_hit)) => actor.distance <= world_hit.distance,
+                (Some(_), None) => true,
+                _ => false,
+            };
 
-        if let Some(hit) = world.segment_hit(origin, ray_end)
-            && hit.distance <= best_distance
-        {
-            best_distance = hit.distance;
-            best_target = None;
-            normal = hit.normal;
-            best_material = usize::try_from(hit.material)
+            if actor_before_world && let Some(actor) = actor_hit {
+                let distance = travelled + actor.distance;
+                let point = start.offset_by(direction.scale(actor.distance));
+
+                endpoint = point;
+                endpoint_distance = distance;
+                target_hit = Some((actor.target_id, actor.damage));
+                break;
+            }
+
+            let Some(hit) = world_hit else {
+                endpoint = end;
+                endpoint_distance = travelled + remaining;
+                break;
+            };
+
+            let hit_distance = travelled + hit.distance;
+            let material = usize::try_from(hit.material)
                 .ok()
                 .and_then(|index| materials.iter().find(|material| material.index == index));
-            world_hit = true;
+            let reversed = direction.scale(-1.0);
+            let alignment = reversed.dot(hit.normal).clamp(-1.0, 1.0);
+            let angle = alignment.acos() as f32;
+            let hit_ricochet_chance =
+                material.map_or(0.0, |material| material.ricochet_chance(angle, false));
+            let hit_ricochets = !ricochets
+                && hit_ricochet_chance > 0.0
+                && ricochet_roll < f64::from(hit_ricochet_chance);
+            let penetration_roll = surface_penetration_roll(penetration_roll, surface_index);
+            let hit_penetrated = !hit_ricochets
+                && material.is_some_and(|material| {
+                    material
+                        .penetrated_with_roll(weapon.identity.penetration_power, penetration_roll)
+                });
+            surfaces.push(HitSurface {
+                material_index: material.map(|material| material.index),
+                material_name: material.map(|material| material.game_material.spec.name.clone()),
+                distance: hit_distance,
+                point: hit.point,
+                normal: hit.normal,
+                penetrated: hit_penetrated,
+                ricochet_chance: hit_ricochet_chance,
+                ricochets: hit_ricochets,
+            });
+
+            if hit_ricochets {
+                ricochets = true;
+                endpoint = hit.point;
+                endpoint_distance = hit_distance;
+                break;
+            }
+
+            if !hit_penetrated {
+                endpoint = hit.point;
+                endpoint_distance = hit_distance;
+                break;
+            }
+
+            if surface_index + 1 == MAX_HIT_SURFACES {
+                endpoint = hit.point;
+                endpoint_distance = hit_distance;
+                break;
+            }
+
+            let advance_step = PENETRATION_STEP_METRES.min((remaining - hit.distance).max(0.0));
+            let advance = hit.distance + advance_step;
+
+            travelled += advance;
+            remaining = (remaining - advance).max(0.0);
+            start = hit.point.offset_by(direction.scale(advance_step));
         }
 
-        let base_damage = best_target.as_ref().map_or(0.0, |(_, amount)| *amount);
-        let damage = base_damage;
-        let ricochet_chance = best_material.map_or(0.0, |material| {
-            let reversed = direction.scale(-1.0);
-            let alignment = reversed.dot(normal).clamp(-1.0, 1.0);
-            let angle = alignment.acos() as f32;
-
-            material.ricochet_chance(angle, false)
-        });
-        let ricochets = ricochet_chance > 0.0 && ricochet_roll < f64::from(ricochet_chance);
-        let penetrated = !ricochets
-            && best_material.is_some_and(|material| {
-                material.penetrated_with_roll(weapon.identity.penetration_power, penetration_roll)
-            });
-        let point = origin.offset_by(direction.scale(best_distance.min(range)));
+        let (target, damage) =
+            target_hit.map_or((None, 0.0), |(target, damage)| (Some(target), damage));
 
         Self {
-            target: best_target.map(|(id, _)| id),
-            material_index: best_material.map(|material| material.index),
-            material_name: best_material.map(|material| material.game_material.spec.name.clone()),
-            distance: best_distance,
-            penetrated,
-            ricochet_chance,
+            target,
+            distance: endpoint_distance,
             ricochets,
             damage,
-            world_hit,
-            point,
-            normal,
+            world_hit: !surfaces.is_empty(),
+            point: endpoint,
             direction,
+            surfaces,
         }
     }
 }

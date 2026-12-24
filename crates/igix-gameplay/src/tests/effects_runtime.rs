@@ -15,13 +15,14 @@ use super::systems::sample_weapon;
 mod extra;
 
 /// Fires one synthetic hitscan ray through the shared builder config.
-fn ray_outcome(
+fn outcome_with_roll(
     origin: WorldVector,
     direction: WorldVector,
     weapon: &crate::definitions::WeaponDefinition,
     targets: &[ActorTarget],
     world: &CollisionWorld,
     materials: &[MaterialDefinition],
+    penetration_roll: f64,
 ) -> HitOutcome {
     HitOutcome::builder()
         .origin(origin)
@@ -31,7 +32,39 @@ fn ray_outcome(
         .targets(targets)
         .world(world)
         .materials(materials)
+        .penetration_roll(penetration_roll)
         .build()
+}
+
+/// Fires one synthetic hitscan ray with the default penetration roll.
+fn ray_outcome(
+    origin: WorldVector,
+    direction: WorldVector,
+    weapon: &crate::definitions::WeaponDefinition,
+    targets: &[ActorTarget],
+    world: &CollisionWorld,
+    materials: &[MaterialDefinition],
+) -> HitOutcome {
+    outcome_with_roll(origin, direction, weapon, targets, world, materials, 0.0)
+}
+
+/// Fires one negative-Z hitscan ray from the shared test origin.
+fn forward_outcome(
+    weapon: &crate::definitions::WeaponDefinition,
+    targets: &[ActorTarget],
+    world: &CollisionWorld,
+    materials: &[MaterialDefinition],
+    penetration_roll: f64,
+) -> HitOutcome {
+    outcome_with_roll(
+        WorldVector::new(0.0, 1.0, 0.0),
+        WorldVector::new(0.0, 0.0, -1.0),
+        weapon,
+        targets,
+        world,
+        materials,
+        penetration_roll,
+    )
 }
 
 fn hitscan_outcome(
@@ -196,12 +229,17 @@ fn hitscan_uses_loaded_material_index_and_recovered_penetration_response() {
     let outcome = hitscan_outcome(&world, &weapon, &materials);
 
     assert!(outcome.world_hit);
-    assert_eq!(outcome.material_index, Some(11));
-    assert_eq!(outcome.material_name.as_deref(), Some("Concrete"));
-    assert!(outcome.penetrated);
-    assert!(outcome.ricochet_chance < 0.0);
-    assert!((outcome.distance - 2.0).abs() < 1e-5);
-    assert!(outcome.normal.z > 0.9);
+    assert!((outcome.distance - 10.0).abs() < 1e-5);
+    assert_eq!(outcome.surfaces.len(), 1);
+
+    let surface = &outcome.surfaces[0];
+
+    assert_eq!(surface.material_index, Some(11));
+    assert_eq!(surface.material_name.as_deref(), Some("Concrete"));
+    assert!(surface.penetrated);
+    assert!(surface.ricochet_chance < 0.0);
+    assert!((surface.distance - 2.0).abs() < 1e-5);
+    assert!(surface.normal.z > 0.9);
 
     let missing = hitscan_outcome(
         &world,
@@ -209,10 +247,102 @@ fn hitscan_uses_loaded_material_index_and_recovered_penetration_response() {
         &[sample_material(24, "Wrapped", 0.0, 0.0, 0.0)],
     );
 
-    assert_eq!(missing.material_index, None);
-    assert_eq!(missing.material_name, None);
-    assert!(!missing.penetrated);
-    assert_eq!(missing.ricochet_chance, 0.0);
+    assert_eq!(missing.surfaces.len(), 1);
+    assert_eq!(missing.surfaces[0].material_index, None);
+    assert_eq!(missing.surfaces[0].material_name, None);
+    assert!(!missing.surfaces[0].penetrated);
+    assert_eq!(missing.surfaces[0].ricochet_chance, 0.0);
+    assert!((missing.distance - 2.0).abs() < 1e-5);
+}
+
+/// Builds one broad world-plane triangle at the supplied Z depth and material.
+fn material_plane(z: f64, material: i16) -> CollisionTriangle {
+    CollisionTriangle {
+        first: WorldVector::new(-5.0, -5.0, z),
+        second: WorldVector::new(5.0, -5.0, z),
+        third: WorldVector::new(0.0, 5.0, z),
+        material,
+    }
+}
+
+/// Builds one actor target sphere centred on the negative Z ray at `2.0` height.
+fn target_on_ray(id: i32, z: f64) -> ActorTarget {
+    ActorTarget {
+        combatant: Combatant {
+            id,
+            team: 2,
+            health: 1.0,
+            max_health: 1.0,
+            dead: false,
+        },
+        center: WorldVector::new(0.0, 1.0, z),
+        radius: 0.5,
+    }
+}
+
+#[test]
+fn hitscan_penetrates_glass_fence_and_wood_before_hitting_actor() {
+    let world = CollisionWorld::from_triangles(vec![
+        material_plane(-2.0, 14),
+        material_plane(-3.0, 18),
+        material_plane(-4.0, 3),
+    ]);
+    let materials = vec![
+        sample_material(3, "Wood", 1.0, 10.0, 0.0),
+        sample_material(14, "Glass", 0.0, 15.0, 0.0),
+        sample_material(18, "Fence", 0.0, 30.0, 0.0),
+    ];
+    let weapon = sample_weapon();
+    let outcome = forward_outcome(&weapon, &[target_on_ray(7, -6.0)], &world, &materials, 0.1);
+
+    assert_eq!(outcome.target, Some(7));
+    assert_eq!(outcome.surfaces.len(), 3);
+    assert_eq!(
+        outcome
+            .surfaces
+            .iter()
+            .map(|surface| surface.material_name.as_deref())
+            .collect::<Vec<_>>(),
+        vec![Some("Glass"), Some("Fence"), Some("Wood")]
+    );
+    assert!(outcome.surfaces.iter().all(|surface| surface.penetrated));
+    assert!((outcome.surfaces[0].distance - 2.0).abs() < 1e-5);
+    assert!((outcome.surfaces[1].distance - 3.0).abs() < 1e-5);
+    assert!((outcome.surfaces[2].distance - 4.0).abs() < 1e-5);
+    assert!((outcome.distance - 6.0).abs() < 1e-5);
+    assert!((outcome.point.z + 6.0).abs() < 1e-5);
+    assert!((outcome.damage - weapon.identity.damage_factor).abs() < 1e-6);
+}
+
+#[test]
+fn hitscan_stops_at_impenetrable_material_before_actor() {
+    let world = CollisionWorld::from_triangles(vec![material_plane(-2.0, 11)]);
+    let materials = vec![sample_material(11, "Concrete", 5.0, 25.0, 0.0)];
+    let weapon = sample_weapon();
+    let outcome = forward_outcome(&weapon, &[target_on_ray(7, -6.0)], &world, &materials, 0.0);
+
+    assert_eq!(outcome.target, None);
+    assert_eq!(outcome.surfaces.len(), 1);
+    assert!(!outcome.surfaces[0].penetrated);
+    assert!((outcome.distance - 2.0).abs() < 1e-5);
+    assert!((outcome.point.z + 2.0).abs() < 1e-5);
+}
+
+#[test]
+fn hitscan_equal_threshold_penetration_uses_recovered_roll() {
+    let world = CollisionWorld::from_triangles(vec![material_plane(-2.0, 3)]);
+    let materials = vec![sample_material(3, "Wood", 1.0, 10.0, 0.0)];
+    let weapon = sample_weapon();
+    let targets = [target_on_ray(7, -6.0)];
+    let passed = forward_outcome(&weapon, &targets, &world, &materials, 0.59);
+
+    assert!(passed.surfaces[0].penetrated);
+    assert_eq!(passed.target, Some(7));
+
+    let stopped = forward_outcome(&weapon, &targets, &world, &materials, 0.6);
+
+    assert!(!stopped.surfaces[0].penetrated);
+    assert_eq!(stopped.target, None);
 }
 
 #[test]

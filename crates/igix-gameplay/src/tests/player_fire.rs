@@ -61,6 +61,9 @@ struct TestWeapon {
     /// Loaded `Rounds/Clip` value.
     rounds_per_clip: i32,
 
+    /// Loaded `Penetration Power` value.
+    penetration_power: f32,
+
     /// Loaded `Projectile Task Type` symbol.
     projectile_task_type: &'static str,
 }
@@ -82,6 +85,7 @@ impl Default for TestWeapon {
             detection_symbol: "HUMANAI_DETECTIONEVENT_GUNSHOT_RANGE",
             casing_model: "113_01_1",
             rounds_per_clip: 17,
+            penetration_power: 1.0,
             projectile_task_type: "TASKTYPE_GUNSHOT",
         }
     }
@@ -112,6 +116,7 @@ fn test_weapon_fields(options: &TestWeapon) -> Vec<FixtureArg> {
 
     fields[14] = int(options.bullets_per_round);
     fields[16] = int(options.rounds_per_clip);
+    fields[11] = float(options.penetration_power);
     fields[17] = int(options.max_rounds_per_burst);
     fields[18] = float(options.min_spread);
     fields[19] = float(options.max_spread);
@@ -261,8 +266,8 @@ fn test_session(
     (temp, session)
 }
 
-/// Steps one fire input and returns the resulting session frame effects.
-fn fire_once(session: &mut GameplaySession) -> Vec<EffectDescriptor> {
+/// Steps one fire input into a supplied collision world and returns effects.
+fn fire_into_world(session: &mut GameplaySession, world: &CollisionWorld) -> Vec<EffectDescriptor> {
     session
         .step(
             &PlayerInput {
@@ -270,10 +275,15 @@ fn fire_once(session: &mut GameplaySession) -> Vec<EffectDescriptor> {
                 ..PlayerInput::default()
             },
             &[],
-            &CollisionWorld::default(),
+            world,
         )
         .expect("fire step")
         .effects
+}
+
+/// Steps one fire input and returns the resulting session frame effects.
+fn fire_once(session: &mut GameplaySession) -> Vec<EffectDescriptor> {
+    fire_into_world(session, &CollisionWorld::default())
 }
 
 /// Steps one fire input expected to fail closed.
@@ -1590,42 +1600,51 @@ fn wall_ahead_world(session: &GameplaySession, distance: f64) -> CollisionWorld 
     CollisionWorld::from_boxes(&[wall])
 }
 
-/// Builds a flat wall ahead of the player camera carrying one material id.
-fn material_wall_ahead_world(
+/// Builds flat walls ahead of the player camera carrying one material id.
+fn material_walls_ahead_world(
     session: &GameplaySession,
-    distance: f64,
+    distances: &[f64],
     material: i16,
 ) -> CollisionWorld {
     let pose = session.camera_pose();
     let forward = pose.direction.normalized();
     let right = side_direction(forward);
     let up = WorldVector::vertical(1.0);
-    let center = pose.position.offset_by(forward.scale(distance));
     let extent = 4.0;
-    let corner = |side: f64, rise: f64| {
-        center
-            .offset_by(right.scale(side * extent))
-            .offset_by(up.scale(rise * extent))
-    };
-    let first = corner(-1.0, -1.0);
-    let second = corner(1.0, -1.0);
-    let third = corner(1.0, 1.0);
-    let fourth = corner(-1.0, 1.0);
+    let mut triangles = Vec::with_capacity(distances.len() * 2);
 
-    CollisionWorld::from_triangles(vec![
-        CollisionTriangle {
-            first,
-            second,
-            third,
+    for distance in distances {
+        let center = pose.position.offset_by(forward.scale(*distance));
+        let corner = |side: f64, rise: f64| {
+            center
+                .offset_by(right.scale(side * extent))
+                .offset_by(up.scale(rise * extent))
+        };
+
+        triangles.push(CollisionTriangle {
+            first: corner(-1.0, -1.0),
+            second: corner(1.0, -1.0),
+            third: corner(1.0, 1.0),
             material,
-        },
-        CollisionTriangle {
-            first,
-            second: third,
-            third: fourth,
+        });
+        triangles.push(CollisionTriangle {
+            first: corner(-1.0, -1.0),
+            second: corner(1.0, 1.0),
+            third: corner(-1.0, 1.0),
             material,
-        },
-    ])
+        });
+    }
+
+    CollisionWorld::from_triangles(triangles)
+}
+
+/// Builds one flat wall ahead of the player camera carrying one material id.
+fn material_wall_ahead_world(
+    session: &GameplaySession,
+    distance: f64,
+    material: i16,
+) -> CollisionWorld {
+    material_walls_ahead_world(session, &[distance], material)
 }
 
 /// Steps neutral ticks until an explosion with the expected radius and peak appears.
@@ -1886,17 +1905,7 @@ fn player_hitscan_skips_agents_without_loaded_bounds_and_emits_effects() {
 
     session.set_actor_collision_bounds(std::collections::BTreeMap::new());
 
-    let effects = session
-        .step(
-            &PlayerInput {
-                fire: true,
-                ..PlayerInput::default()
-            },
-            &[],
-            &world,
-        )
-        .expect("fire step")
-        .effects;
+    let effects = fire_into_world(&mut session, &world);
 
     assert_eq!(tracer_count(&effects), 1);
     assert!(
@@ -1905,6 +1914,31 @@ fn player_hitscan_skips_agents_without_loaded_bounds_and_emits_effects() {
             .any(|descriptor| matches!(descriptor, EffectDescriptor::Decal { texture, .. } if !texture.is_empty())),
         "{effects:?}"
     );
+}
+
+#[test]
+fn player_hitscan_penetrates_walls_and_damages_actor_behind() {
+    let options = TestWeapon {
+        penetration_power: 2.0,
+        ..TestWeapon::default()
+    };
+    let (_temp, mut session) = test_session(&options, true, &[], true);
+
+    session.set_actor_collision_bounds(actor_bounds_for_ray(&session, 5.0, 0.0, 0.5));
+
+    let before = agent_health(&session);
+
+    let world = material_walls_ahead_world(&session, &[3.0, 4.0], 0);
+    let effects = fire_into_world(&mut session, &world);
+
+    assert!(agent_health(&session) < before);
+
+    let decals = effects
+        .iter()
+        .filter(|descriptor| matches!(descriptor, EffectDescriptor::Decal { .. }))
+        .count();
+
+    assert_eq!(decals, 2, "{effects:?}");
 }
 
 #[test]

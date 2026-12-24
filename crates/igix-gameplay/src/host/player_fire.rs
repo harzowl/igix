@@ -863,31 +863,37 @@ impl GameplaySession {
             self.queue_effect_sound(&sound, outcome.point, false);
         }
 
-        let Some(target_id) = outcome.target else {
-            if outcome.world_hit && !melee {
-                let back_face = outcome.direction.dot(outcome.normal) >= 0.0;
-                let material_effect = outcome.material_index.and_then(|index| {
+        if !melee {
+            for (surface_index, surface) in outcome.surfaces.iter().enumerate() {
+                let material_effect = surface.material_index.and_then(|index| {
                     self.session_definitions
                         .definitions
                         .material_by_index(index as i32)
-                        .map(|material| material.surface_impact_effect(back_face, shot_selector))
+                        .map(|material| {
+                            material.impact_effect(
+                                surface.penetrated,
+                                shot_selector.wrapping_add(surface_index as u64),
+                            )
+                        })
                 });
 
                 if let Some(effect) = &material_effect {
                     self.session_effects.effects.spawn_material_impact(
-                        outcome.point,
-                        outcome.normal,
+                        surface.point,
+                        surface.normal,
                         outcome.direction,
                         effect,
                     );
                     self.queue_effect_sound(
                         effect.impact_sound.as_deref().unwrap_or(""),
-                        outcome.point,
+                        surface.point,
                         false,
                     );
                 }
             }
+        }
 
+        let Some(target_id) = outcome.target else {
             return Ok(());
         };
         let Some(index) = self
