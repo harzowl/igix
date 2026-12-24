@@ -9,6 +9,7 @@ pub(crate) mod ai_script;
 pub(crate) mod ai_types;
 pub(crate) mod animation;
 pub(crate) mod audio;
+pub(crate) mod breakable;
 pub(crate) mod combat;
 pub mod effects;
 mod grenade_body;
@@ -35,6 +36,7 @@ pub use audio::{
     AudioMixer, MAX_PITCH, MAX_VOICES, MIN_PITCH, MixedVoice, StreamRing, VoiceRequest,
     distance_attenuation, evaluate_curve, lateral_pan,
 };
+pub use breakable::{BreakableKind, BreakableObject, BreakableShard, BreakableSource};
 pub use combat::{
     ActorCollisionBounds, ActorTarget, Combatant, HitOutcome, HitSurface, Inventory, WeaponRuntime,
 };
