@@ -294,10 +294,13 @@ impl GameplaySession {
             .sync_aim_weapon(active_weapon_id);
 
         if switched {
-            self.session_runtime.player_combat.set_aim_active(false);
-            self.session_player
-                .player
-                .set_weapon_fov_scale(BASELINE_FOV_TANGENT);
+            self.reset_player_zoom();
+        }
+
+        if self.session_runtime.player_combat.blocks_weapon_actions() {
+            self.reset_player_zoom();
+
+            return Ok(());
         }
 
         if self.update_binocular_view(input, active_weapon_id)? {
@@ -310,18 +313,12 @@ impl GameplaySession {
             .and_then(|weapon_id| self.session_definitions.definitions.weapon_by_id(weapon_id))
             .cloned()
         else {
-            self.session_runtime.player_combat.set_aim_active(false);
-            self.session_player
-                .player
-                .set_weapon_fov_scale(BASELINE_FOV_TANGENT);
+            self.reset_player_zoom();
 
             return Ok(());
         };
         let Some(profile) = zoom_profile(&weapon)? else {
-            self.session_runtime.player_combat.set_aim_active(false);
-            self.session_player
-                .player
-                .set_weapon_fov_scale(BASELINE_FOV_TANGENT);
+            self.reset_player_zoom();
 
             return Ok(());
         };
@@ -374,6 +371,15 @@ impl GameplaySession {
         }
 
         Ok(())
+    }
+
+    /// Restores baseline first-person FOV and clears active optic or binocular state.
+    fn reset_player_zoom(&mut self) {
+        self.session_runtime.player_combat.set_aim_active(false);
+        self.session_player.player.set_binocular_state(false, 1.0);
+        self.session_player
+            .player
+            .set_weapon_fov_scale(BASELINE_FOV_TANGENT);
     }
 
     /// Updates binocular active state and loaded FOV bounds; returns active state.

@@ -13,7 +13,9 @@ use crate::tests::fixtures::{
     FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, nested,
     sound_definition_args, symbol, task_new_args, text, weapon_base_args, write_root,
 };
-use crate::tests::loader::{root_files, session_from_fixture_root};
+use crate::tests::loader::{
+    player_fixture_script_with_cycle, root_files, session_from_fixture_root,
+};
 
 /// Builds one top-level synthetic QVM callback call.
 fn flat_call(name: &'static str, args: Vec<FixtureArg>) -> ScriptCall {
@@ -1117,16 +1119,16 @@ fn weapon_config_with_tags(task_type: &str, tag_calls: Vec<ScriptCall>) -> Vec<u
     build_script(&[flat_call("Task_New", args)])
 }
 
-/// Builds a weapon config script with supplied task type and real tag extras.
-fn optic_weapon_config(task_type: &str, extras: &[(&str, f32)]) -> Vec<u8> {
-    let tag_calls: Vec<ScriptCall> = extras
+/// Builds real-value TagItem child calls with sequential task ids.
+fn tag_item_calls(extras: &[(&str, f32)], first_id: i32) -> Vec<ScriptCall> {
+    extras
         .iter()
         .enumerate()
         .map(|(index, (name, value))| {
             flat_call(
                 "Task_New",
                 vec![
-                    int(11 + index as i32),
+                    int(first_id + index as i32),
                     text("TagItemReal32"),
                     text("tag"),
                     text(name),
@@ -1134,9 +1136,12 @@ fn optic_weapon_config(task_type: &str, extras: &[(&str, f32)]) -> Vec<u8> {
                 ],
             )
         })
-        .collect();
+        .collect()
+}
 
-    weapon_config_with_tags(task_type, tag_calls)
+/// Builds a weapon config script with supplied task type and real tag extras.
+fn optic_weapon_config(task_type: &str, extras: &[(&str, f32)]) -> Vec<u8> {
+    weapon_config_with_tags(task_type, tag_item_calls(extras, 11))
 }
 
 /// Loads one synthetic weapon session with custom config, objects and extra files.
@@ -1181,6 +1186,111 @@ fn zoom_session(task_type: &str, zoom_degrees: Option<f32>) -> (TempDir, Gamepla
     optic_session(task_type, &extras)
 }
 
+/// Builds one weapon config call for a test weapon with a loaded task type and extras.
+fn weapon_config_call(
+    task_id: i32,
+    instance: &str,
+    weapon_id: i32,
+    script_constant: &str,
+    name: &str,
+    task_type: &str,
+    extras: &[(&str, f32)],
+) -> ScriptCall {
+    let options = TestWeapon::default();
+    let mut fields = test_weapon_fields(&options);
+
+    fields[0] = int(weapon_id);
+    fields[1] = text(script_constant);
+    fields[2] = text(name);
+
+    let mut args = vec![int(task_id), text("WeaponConfig"), text(instance)];
+
+    args.extend(fields);
+    args.extend([
+        symbol("TASKTYPE_GUNSHOT"),
+        symbol(task_type),
+        symbol("TRUE"),
+    ]);
+
+    let tag_calls = tag_item_calls(extras, 100);
+
+    if !tag_calls.is_empty() {
+        args.push(nested(tag_calls));
+    }
+
+    flat_call("Task_New", args)
+}
+
+/// Builds synthetic mission objects with one HumanPlayer owning two Gun children.
+fn two_weapon_objects_script() -> Vec<u8> {
+    let mut player_fields = vec![
+        float(1.0),
+        float(1.0),
+        float(1.0),
+        float(1.0),
+        text("000_01_1"),
+        int(0),
+    ];
+
+    for (weapon_id, slot) in [("WEAPON_ID_OPTIC", 0), ("WEAPON_ID_GLOCK", 1)] {
+        let gun_fields = [text(weapon_id), int(slot)];
+        let gun = flat_call("Task_New", task_new_args(-1, "Gun", &gun_fields));
+
+        player_fields.push(nested(vec![gun]));
+    }
+
+    let player = flat_call("Task_New", task_new_args(0, "HumanPlayer", &player_fields));
+
+    build_script(&[player])
+}
+
+/// Loads one synthetic session with a configurable optic primary and glock sidearm.
+fn two_weapon_session(task_type: &str, extras: &[(&str, f32)]) -> (TempDir, GameplaySession) {
+    let options = TestWeapon::default();
+    let glock_call = weapon_config_call(
+        10,
+        "glock.config",
+        1,
+        "WEAPON_ID_GLOCK",
+        "Glock 17",
+        "TASKTYPE_GUN",
+        &[],
+    );
+    let optic_call = weapon_config_call(
+        11,
+        "optic.config",
+        2,
+        "WEAPON_ID_OPTIC",
+        "Optic",
+        task_type,
+        extras,
+    );
+    let config = build_script(&[glock_call, optic_call]);
+    let mut optic_fields = test_weapon_fields(&options);
+
+    optic_fields[0] = int(2);
+    optic_fields[1] = text("WEAPON_ID_OPTIC");
+    optic_fields[2] = text("Optic");
+
+    let mut seed_args = optic_fields;
+
+    seed_args.push(symbol("TASKTYPE_GUNSHOT"));
+
+    let seed = build_script(&[flat_call("DefineWeaponType", seed_args)]);
+
+    weapon_session(
+        config,
+        two_weapon_objects_script(),
+        vec![
+            ("weapons/optic/weapon.qvm", seed),
+            (
+                "humanplayer/humanplayer.qvm",
+                player_fixture_script_with_cycle(&["WEAPON_ID_OPTIC", "WEAPON_ID_GLOCK"]),
+            ),
+        ],
+    )
+}
+
 /// Builds one input snapshot carrying only optic inputs.
 fn optic_input(
     alternate_fire: bool,
@@ -1213,6 +1323,31 @@ fn step_optics(session: &mut GameplaySession, input: PlayerInput) -> f64 {
 /// Steps one alternate-fire press or release tick and returns the camera FOV scale.
 fn step_zoom(session: &mut GameplaySession, alternate_fire: bool) -> f64 {
     step_optics(session, optic_input(alternate_fire, false, false, false))
+}
+
+/// Steps one next-weapon press tick and returns the camera FOV scale.
+fn step_next_weapon(session: &mut GameplaySession) -> f64 {
+    session
+        .step(
+            &PlayerInput {
+                weapon: crate::player::PlayerWeaponInput {
+                    next_weapon: true,
+                    ..Default::default()
+                },
+                ..PlayerInput::default()
+            },
+            &[],
+            &CollisionWorld::default(),
+        )
+        .expect("weapon switch")
+        .player
+        .camera
+        .fov_scale
+}
+
+/// Asserts one session camera FOV matches the baseline tangent.
+fn assert_baseline_fov(fov: f64) {
+    assert!((fov - 1.0).abs() < 1.0e-6);
 }
 
 /// Steps several release ticks and returns the final camera FOV scale.
@@ -1315,6 +1450,99 @@ fn loaded_mp5sd_zoom_toggles_and_uses_its_recovered_step_factor() {
     let restored = step_zoom_release_ticks(&mut session, 40);
 
     assert!((restored - 1.0).abs() < 1.0e-6);
+}
+
+#[test]
+fn reload_blocks_zoom_and_restores_baseline_fov() {
+    let (_temp, mut session) = zoom_session("TASKTYPE_GUNMP5SD", Some(30.0));
+
+    install_reload_fixture(&mut session, 3.0);
+    step_fire(&mut session);
+    release_trigger(&mut session);
+
+    let _ = step_zoom(&mut session, true);
+    let zoomed = step_zoom(&mut session, false);
+
+    assert!((zoomed - 0.8).abs() < 1.0e-6);
+
+    step_input(
+        &mut session,
+        PlayerInput {
+            reload: true,
+            ..PlayerInput::default()
+        },
+    );
+
+    let reloading = session.camera_pose().fov_scale;
+
+    assert!((reloading - 1.0).abs() < 1.0e-6);
+
+    for input in [true, false, true] {
+        let fov = step_zoom(&mut session, input);
+
+        assert!((fov - 1.0).abs() < 1.0e-6);
+    }
+
+    for _ in 0..100 {
+        step_input(&mut session, PlayerInput::default());
+    }
+
+    let _ = step_zoom(&mut session, true);
+    let zoomed_again = step_zoom(&mut session, false);
+
+    assert!((zoomed_again - 0.8).abs() < 1.0e-6);
+}
+
+#[test]
+fn weapon_switch_blocks_zoom_until_equipped() {
+    let (_temp, mut session) =
+        two_weapon_session("TASKTYPE_GUNMP5SD", &[("Zoom - Min FOV (degrees)", 30.0)]);
+
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, 2);
+
+    let _ = step_zoom(&mut session, true);
+    assert!((step_zoom(&mut session, false) - 0.8).abs() < 1.0e-6);
+
+    assert_baseline_fov(step_next_weapon(&mut session));
+
+    for tick in 0..40 {
+        assert_baseline_fov(step_zoom(&mut session, tick % 2 == 0));
+    }
+
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, 1);
+    assert_baseline_fov(step_next_weapon(&mut session));
+
+    for _ in 0..40 {
+        assert_baseline_fov(step_zoom(&mut session, true));
+    }
+
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, 2);
+
+    let _ = step_zoom(&mut session, false);
+    let _ = step_zoom(&mut session, true);
+    assert!((step_zoom(&mut session, false) - 0.8).abs() < 1.0e-6);
+}
+
+#[test]
+fn weapon_switch_cancels_binocular_zoom_in() {
+    let extras = [
+        ("Binocular - Default FOV (degrees)", 70.0),
+        ("Binocular - Max FOV (degrees)", 90.0),
+        ("Binocular - Min FOV (degrees)", 5.0),
+    ];
+    let (_temp, mut session) = two_weapon_session("TASKTYPE_BINOCULAR", &extras);
+    let default = step_optics(&mut session, optic_input(false, true, false, false));
+    let zoomed = step_optics(&mut session, optic_input(false, false, true, false));
+
+    assert!(zoomed < default);
+
+    assert_baseline_fov(step_next_weapon(&mut session));
+
+    for _ in 0..10 {
+        let fov = step_optics(&mut session, optic_input(false, true, true, false));
+
+        assert_baseline_fov(fov);
+    }
 }
 
 #[test]

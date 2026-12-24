@@ -21,12 +21,24 @@ fn player_fixture_script() -> Vec<u8> {
 
 /// Builds the synthetic player definition script with supplied general tuning.
 pub(super) fn player_fixture_script_with_general(general_args: Vec<FixtureArg>) -> Vec<u8> {
+    player_fixture_script_from(general_args, &["WEAPON_ID_GLOCK"])
+}
+
+/// Builds the synthetic player definition script with a supplied weapon cycle.
+pub(super) fn player_fixture_script_with_cycle(cycle_ids: &[&str]) -> Vec<u8> {
+    player_fixture_script_from(player_general_args(), cycle_ids)
+}
+
+/// Builds the synthetic player definition script from general tuning and cycle ids.
+fn player_fixture_script_from(general_args: Vec<FixtureArg>, cycle_ids: &[&str]) -> Vec<u8> {
     let general = flat_call("DefineHumanPlayerGeneral", general_args);
     let cycle = flat_call(
         "DefineHumanPlayerWeaponCycle",
-        vec![symbol("WEAPON_ID_GLOCK")],
+        cycle_ids.iter().map(|id| symbol(id)).collect(),
     );
-    let mut category_args = vec![int(1), symbol("WEAPON_ID_GLOCK")];
+    let mut category_args = vec![int(cycle_ids.len() as i32)];
+
+    category_args.extend(cycle_ids.iter().map(|id| symbol(id)));
 
     for _ in 1..9 {
         category_args.push(int(0));
