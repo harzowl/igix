@@ -224,6 +224,7 @@ impl GameplaySession {
                 model_name: projectile.profile.model_name.clone(),
                 position: projectile.position,
                 basis: projectile.basis,
+                scale: 1.0,
             })
             .collect()
     }

@@ -48,6 +48,7 @@ pub(crate) fn sync_effect_models(
                     },
                 ),
             },
+            scale: descriptor.scale,
         })
         .collect();
 

@@ -499,15 +499,10 @@ fn transient_effect_model_instances_spawn_and_clear_from_published_descriptors()
         .replace(vec![crate::TransientModelInstance {
             model_name: "effect_prop".to_owned(),
             transform: spawn_transform,
+            scale: 0.5,
         }]);
     app.update();
-
-    let spawned = transient_transform_count(&mut app);
-
-    assert_eq!(spawned.len(), 1);
-    assert!(approx(spawned[0].translation.x, 3.0));
-    assert!(approx(spawned[0].translation.y, 1.25));
-    assert!(approx(spawned[0].translation.z, -4.0));
+    assert_published_transient_transform(&mut app);
 
     app.world_mut()
         .resource_mut::<crate::TransientModelInstances>()
@@ -515,4 +510,15 @@ fn transient_effect_model_instances_spawn_and_clear_from_published_descriptors()
     app.update();
 
     assert!(transient_transform_count(&mut app).is_empty());
+}
+
+/// Asserts one published transient model's transform and uniform scale.
+fn assert_published_transient_transform(app: &mut App) {
+    let spawned = transient_transform_count(app);
+
+    assert_eq!(spawned.len(), 1);
+    assert!(approx(spawned[0].translation.x, 3.0));
+    assert!(approx(spawned[0].translation.y, 1.25));
+    assert!(approx(spawned[0].translation.z, -4.0));
+    assert!(approx(spawned[0].scale.x, 0.5));
 }

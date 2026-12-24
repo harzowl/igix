@@ -2,7 +2,7 @@
 
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    Commands, Component, Entity, Handle, Local, Mesh3d, MeshMaterial3d, Res, Resource, Transform,
+    Commands, Component, Entity, Handle, Local, Mesh3d, MeshMaterial3d, Res, Resource, Vec3,
     Visibility,
 };
 use igix_world::SceneTransform;
@@ -22,6 +22,9 @@ pub struct TransientModelInstance {
 
     /// Render-local world transform applied to the model.
     pub transform: SceneTransform,
+
+    /// Uniform model scale factor.
+    pub scale: f32,
 }
 
 /// Host-published transient effect model instances rendered each frame.
@@ -99,7 +102,8 @@ pub(crate) fn update_transient_models(
         let Some(model) = library.find(&instance.model_name) else {
             continue;
         };
-        let transform: Transform = bevy_transform(instance.transform);
+        let transform =
+            bevy_transform(instance.transform).with_scale(Vec3::splat(instance.scale.max(0.0)));
 
         for batch in &model.batches {
             let entity = commands
