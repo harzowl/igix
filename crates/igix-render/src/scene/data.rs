@@ -194,6 +194,9 @@ pub(crate) struct ViewModelBatchPlan {
 
     /// Source section index within the owning part.
     pub section_index: usize,
+
+    /// Whether this batch is an additive gun-flame overlay hidden unless firing.
+    pub muzzle_flash: bool,
 }
 
 /// Placement identity and local culling bounds shared by dynamic plans and links.

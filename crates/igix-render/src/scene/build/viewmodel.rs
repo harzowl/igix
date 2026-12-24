@@ -83,6 +83,8 @@ fn append_part(
             state,
             part,
             section_index,
+            muzzle_flash: part == ViewModelBatchPart::Weapon
+                && section.draw_state.blend == BlendMode::Additive,
         });
     }
 }

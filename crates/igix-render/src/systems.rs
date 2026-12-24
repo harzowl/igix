@@ -85,7 +85,7 @@ pub struct ViewModelWeapon {
 
 /// Marker linking one spawned view-model mesh batch to its source section.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ViewModelBatchLink {
+pub struct ViewModelBatchLink {
     /// Authored weapon id owning this batch.
     pub(crate) weapon_id: i32,
 
@@ -94,6 +94,9 @@ pub(crate) struct ViewModelBatchLink {
 
     /// Source section index within the part.
     pub(crate) section_index: usize,
+
+    /// Whether this batch is an additive gun-flame overlay hidden unless firing.
+    pub muzzle_flash: bool,
 }
 
 /// Query data for one spawned view-model batch entity.

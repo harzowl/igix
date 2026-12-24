@@ -25,7 +25,7 @@ impl SpawnContext<'_, '_> {
         let texture = &image_handles[plan.model_atlas_index];
 
         for variant in &plan.view_model.variants {
-            let visibility = if variant.active_initially {
+            let variant_visibility = if variant.active_initially {
                 Visibility::Visible
             } else {
                 Visibility::Hidden
@@ -41,6 +41,11 @@ impl SpawnContext<'_, '_> {
                     image_handles,
                 );
                 let entity = self.spawn_model_entity(mesh.clone(), material);
+                let visibility = if batch.muzzle_flash {
+                    Visibility::Hidden
+                } else {
+                    variant_visibility
+                };
 
                 self.commands.entity(entity).insert((
                     crate::systems::ViewModelTarget,
@@ -57,6 +62,7 @@ impl SpawnContext<'_, '_> {
                         weapon_id: variant.weapon_id,
                         part: batch.part,
                         section_index: batch.section_index,
+                        muzzle_flash: batch.muzzle_flash,
                     },
                     visibility,
                 ));
