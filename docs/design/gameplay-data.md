@@ -414,13 +414,16 @@
 - Each traversed surface records its own distance, point, normal and material for effects.
 - Shots check terrain, world and actors segment by segment after each penetration step.
 - Glass attachment collision triangles join default world collision for bullet and camera queries.
-- QVM declares no glass or fence hit-point field; a hit destroys either placement.
+- Glass accumulates each hit's loaded weapon `Damage Factor`.
+- Each pane rolls a random break threshold in `0.75..1.5` when initialized.
+- Reaching that threshold destroys the glass placement; damage below it leaves the glass intact.
+- QVM declares no glass or fence hit-point field; fence destruction remains an IGIX one-hit rule.
 - Destruction removes rendering and collision and disables fence shock hazards.
 - Glass shatter spawns subdivided double-sided shards and plays `glass_crush_1..3`.
 - Fence destruction spawns subdivided double-sided local debris shard models.
 - Breakable surfaces skip impact decals and dust so bullet holes do not remain.
 - Dynamic glass attachments remain on their moving parent placements.
-- Retry restores broken glass and fence placements and their collision.
+- Retry restores broken glass and fence placements, collision and fresh glass thresholds.
 - No recovered fence destroy callback exists; fence destruction is an IGIX rule.
 - Undefined materials and impenetrable surfaces stop the remaining shot path.
 - A shot records at most ten world-surface interactions along its path.
