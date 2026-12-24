@@ -327,6 +327,8 @@ impl ModelLoad {
             load_effect_models(&mut tables, catalog, store, definitions, magic_objects)?;
         }
 
+        super::breakable::collect_breakable_objects(&mut tables.load, definitions);
+
         let mut sets: Vec<Arc<AnimationSet>> = tables.animation_sets.into_values().collect();
 
         sets.sort_by_key(|set| set.skeleton_id);
