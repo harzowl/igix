@@ -53,6 +53,16 @@ impl Default for FireAnimationState {
     }
 }
 
+/// Toggleable optic aim state tied to the active weapon id.
+#[derive(Debug, Clone, Copy, Default)]
+struct PlayerAimState {
+    /// Whether zoom/aim mode is currently active.
+    active: bool,
+
+    /// Weapon whose aim state is tracked.
+    weapon_id: Option<i32>,
+}
+
 /// One resolved player trigger shot for the firing metadata layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct PlayerShot {
@@ -75,6 +85,9 @@ pub(super) struct PlayerCombat {
     /// Remaining reload ticks before the active magazine refills.
     reload_remaining_ticks: i32,
 
+    /// Owned weapon id queued by a switch input during an active reload.
+    pending_weapon_switch: Option<i32>,
+
     /// Category slot whose cursor was last advanced.
     active_category: Option<usize>,
 
@@ -90,11 +103,8 @@ pub(super) struct PlayerCombat {
     /// Whether alternate fire was held on the previous tick.
     alternate_fire_held: bool,
 
-    /// Whether toggleable weapon aim/scope mode is active.
-    aim_active: bool,
-
-    /// Active weapon whose aim toggle state is tracked.
-    aim_weapon_id: Option<i32>,
+    /// Toggleable weapon aim/scope state.
+    aim: PlayerAimState,
 
     /// In-flight M16A2 M203 projectiles launched by secondary fire.
     m203_projectiles: Vec<PlayerM203Projectile>,
@@ -115,13 +125,13 @@ impl PlayerCombat {
             weapons: loadout.weapons,
             active_index: loadout.active_index,
             reload_remaining_ticks: 0,
+            pending_weapon_switch: None,
             active_category: None,
             inventory: loadout.inventory,
             category_cursors: CategoryCursors::default(),
             trigger_shots: 0,
             alternate_fire_held: false,
-            aim_active: false,
-            aim_weapon_id: None,
+            aim: PlayerAimState::default(),
             m203_projectiles: Vec::new(),
             fire_animation: FireAnimationState::default(),
         })
@@ -143,24 +153,24 @@ impl PlayerCombat {
 
     /// Resets toggleable aim state when the active weapon changes.
     pub(super) fn sync_aim_weapon(&mut self, active_weapon_id: Option<i32>) -> bool {
-        if self.aim_weapon_id == active_weapon_id {
+        if self.aim.weapon_id == active_weapon_id {
             return false;
         }
 
-        self.aim_weapon_id = active_weapon_id;
-        self.aim_active = false;
+        self.aim.weapon_id = active_weapon_id;
+        self.aim.active = false;
 
         true
     }
 
     /// Reports whether toggleable weapon aim/scope mode is active.
     pub(super) fn aim_active(&self) -> bool {
-        self.aim_active
+        self.aim.active
     }
 
     /// Sets toggleable weapon aim/scope mode.
     pub(super) fn set_aim_active(&mut self, active: bool) {
-        self.aim_active = active;
+        self.aim.active = active;
     }
 
     /// Consumes one reserve ammunition round when the loaded reserve has it.
@@ -333,31 +343,55 @@ impl PlayerCombat {
             self.reset_active_burst(definitions);
         }
 
-        let mut switched = false;
+        let reload_was_active = self.reload_remaining_ticks > 0
+            || self.weapon().is_some_and(|runtime| runtime.reloading);
 
-        if let Some(slot) = input.weapon.weapon_category {
-            switched = self.select_category(definitions, usize::from(slot));
-        } else if input.weapon.next_weapon {
-            switched = self.cycle_weapon(definitions, 1);
-        } else if input.weapon.previous_weapon {
-            switched = self.cycle_weapon(definitions, -1);
-        }
-
-        if switched {
+        if !reload_was_active && let Some(weapon_id) = self.pending_weapon_switch.take() {
+            self.activate_weapon(weapon_id);
             self.reset_active_burst(definitions);
 
             return None;
         }
 
-        let was_reloading = self.reload_remaining_ticks > 0;
+        if reload_was_active {
+            // Recovered weapon control state processes pending switches only
+            // after reload state 10 exits, so switch inputs queue during reload.
+            if self.pending_weapon_switch.is_none() {
+                if let Some(slot) = input.weapon.weapon_category {
+                    self.pending_weapon_switch =
+                        self.category_target(definitions, usize::from(slot));
+                } else if input.weapon.next_weapon {
+                    self.pending_weapon_switch = self.cycle_target(definitions, 1);
+                } else if input.weapon.previous_weapon {
+                    self.pending_weapon_switch = self.cycle_target(definitions, -1);
+                }
+            }
+        } else {
+            let mut switched = false;
+
+            if let Some(slot) = input.weapon.weapon_category {
+                switched = self.select_category(definitions, usize::from(slot));
+            } else if input.weapon.next_weapon {
+                switched = self.cycle_weapon(definitions, 1);
+            } else if input.weapon.previous_weapon {
+                switched = self.cycle_weapon(definitions, -1);
+            }
+
+            if switched {
+                self.reset_active_burst(definitions);
+
+                return None;
+            }
+        }
+
         let clip = self.weapon().map_or(0, |runtime| runtime.clip);
 
-        if input.reload || (!was_reloading && input.fire && clip == 0) {
+        if input.reload || (!reload_was_active && input.fire && clip == 0) {
             self.begin_reload(definitions);
         }
 
         if self.reload_remaining_ticks > 0 {
-            if was_reloading {
+            if reload_was_active {
                 self.reload_remaining_ticks -= 1;
 
                 if self.reload_remaining_ticks == 0 {
@@ -484,13 +518,13 @@ impl PlayerCombat {
         }
     }
 
-    /// Moves forward or backward through owned, selectable cycle entrants.
-    fn cycle_weapon(&mut self, definitions: &GameplayDefinitions, direction: i32) -> bool {
+    /// Resolves the next selectable cycle weapon without activating it.
+    fn cycle_target(&self, definitions: &GameplayDefinitions, direction: i32) -> Option<i32> {
         let cycle = &definitions.player.weapon_cycle;
         let count = cycle.len();
 
         if count == 0 || self.weapons.is_empty() {
-            return false;
+            return None;
         }
 
         let current_id = self.active_weapon_id();
@@ -524,20 +558,27 @@ impl PlayerCombat {
                 continue;
             }
 
-            self.activate_weapon(candidate);
-            self.active_category = None;
-
-            return true;
+            return Some(candidate);
         }
 
-        false
+        None
     }
 
-    /// Selects or cycles one owned weapon in an authored category group.
-    fn select_category(&mut self, definitions: &GameplayDefinitions, group: usize) -> bool {
-        let Some(category) = definitions.player.categories.get(group) else {
+    /// Moves forward or backward through owned, selectable cycle entrants.
+    fn cycle_weapon(&mut self, definitions: &GameplayDefinitions, direction: i32) -> bool {
+        let Some(candidate) = self.cycle_target(definitions, direction) else {
             return false;
         };
+
+        self.activate_weapon(candidate);
+        self.active_category = None;
+
+        true
+    }
+
+    /// Resolves one category selection target and advances the group cursor.
+    fn category_target(&mut self, definitions: &GameplayDefinitions, group: usize) -> Option<i32> {
+        let category = definitions.player.categories.get(group)?;
         let candidates: Vec<i32> = category
             .weapon_ids
             .iter()
@@ -551,7 +592,7 @@ impl PlayerCombat {
             .collect();
 
         if candidates.is_empty() {
-            return false;
+            return None;
         }
 
         if self.active_category != Some(group) {
@@ -565,9 +606,14 @@ impl PlayerCombat {
         self.category_cursors
             .set_cursor(group, (cursor + 1) % candidates.len());
 
-        if Some(target) == self.active_weapon_id() {
+        (Some(target) != self.active_weapon_id()).then_some(target)
+    }
+
+    /// Selects or cycles one owned weapon in an authored category group.
+    fn select_category(&mut self, definitions: &GameplayDefinitions, group: usize) -> bool {
+        let Some(target) = self.category_target(definitions, group) else {
             return false;
-        }
+        };
 
         self.activate_weapon(target);
 
@@ -599,7 +645,7 @@ impl PlayerCombat {
         runtime.clip.max(0).saturating_add(reserve.max(0)) > 0
     }
 
-    /// Activates one owned weapon runtime and cancels any reload in progress.
+    /// Activates one owned weapon runtime after any prior reload completed.
     fn activate_weapon(&mut self, weapon_id: i32) {
         let Some(index) = self
             .weapons
@@ -609,13 +655,6 @@ impl PlayerCombat {
             return;
         };
 
-        if let Some(active) = self.active_index
-            && let Some(runtime) = self.weapons.get_mut(active)
-        {
-            runtime.reloading = false;
-        }
-
-        self.reload_remaining_ticks = 0;
         self.active_index = Some(index);
         self.trigger_shots = 0;
     }

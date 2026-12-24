@@ -3,13 +3,13 @@
 mod support;
 
 use igix_gameplay::GameplaySession;
-use igix_gameplay::definitions::{AmmoDisplayType, SightDisplayType};
-use igix_gameplay::player::{CollisionWorld, PlayerInput};
+use igix_gameplay::definitions::{AmmoDisplayType, PlayerActionAnimation, SightDisplayType};
+use igix_gameplay::player::{CollisionWorld, PlayerInput, PlayerWeaponInput};
 use igix_mission::TaskTree;
 
 use support::player::{
     ammo_id, fire_once, level_session, level9_throwable_session, select_category, step_cycle,
-    weapon_id,
+    step_weapon, weapon_id,
 };
 
 /// Returns the authored weapon-cycle subset owned by the mission player.
@@ -187,20 +187,16 @@ fn reload_metadata(session: &GameplaySession, weapon_id: i32) -> (i32, usize, i3
     )
 }
 
-#[test]
-#[ignore = "requires IGIX_CORPUS_DIR"]
-fn retail_player_weapon_reloads_from_authored_time_and_reserve() {
-    let mut session = level_session("location0/level1");
-    let weapon_id = session
-        .player_weapon()
-        .expect("player weapon runtime")
-        .weapon_id;
-    let (capacity, reload_ticks, ammo_id, reserve_before) = reload_metadata(&session, weapon_id);
+/// Steps one neutral input snapshot on the empty collision world.
+fn step_default(session: &mut GameplaySession) {
+    session
+        .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+        .expect("player step");
+}
 
-    assert!(capacity > 1);
-    assert!(reserve_before > 0);
-
-    fire_once(&mut session);
+/// Fires one shot and starts a reload, returning the active weapon id.
+fn fire_and_start_reload(session: &mut GameplaySession) -> i32 {
+    fire_once(session);
     session
         .step(
             &PlayerInput {
@@ -212,14 +208,16 @@ fn retail_player_weapon_reloads_from_authored_time_and_reserve() {
         )
         .expect("start reload");
 
-    assert!(session.player_weapon().expect("weapon").reloading);
+    session.player_weapon().expect("weapon").weapon_id
+}
 
-    for _ in 0..reload_ticks {
-        session
-            .step(&PlayerInput::default(), &[], &CollisionWorld::default())
-            .expect("reload step");
-    }
-
+/// Asserts the active weapon magazine and reserve after reload completion.
+fn assert_reload_completed(
+    session: &GameplaySession,
+    capacity: i32,
+    ammo_id: i32,
+    reserve_before: i32,
+) {
     let runtime = session.player_weapon().expect("weapon");
 
     assert!(!runtime.reloading);
@@ -233,6 +231,24 @@ fn retail_player_weapon_reloads_from_authored_time_and_reserve() {
             .unwrap_or(0),
         reserve_before - 1
     );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_player_weapon_reloads_from_authored_time_and_reserve() {
+    let mut session = level_session("location0/level1");
+    let weapon_id = fire_and_start_reload(&mut session);
+    let (capacity, reload_ticks, ammo_id, reserve_before) = reload_metadata(&session, weapon_id);
+
+    assert!(capacity > 1);
+    assert!(reserve_before > 0);
+    assert!(session.player_weapon().expect("weapon").reloading);
+
+    for _ in 0..reload_ticks {
+        step_default(&mut session);
+    }
+
+    assert_reload_completed(&session, capacity, ammo_id, reserve_before);
 }
 
 #[test]
@@ -500,4 +516,51 @@ fn retail_binocular_weapon_uses_loaded_fov_extras() {
         .fov_scale;
 
     assert!(state < 1.0);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_player_reload_queues_weapon_switch_until_completion() {
+    let mut session = level_session("location0/level1");
+    let mp5 = weapon_id(&session, "WEAPON_ID_MP5SD");
+    let knife = weapon_id(&session, "WEAPON_ID_KNIFE");
+
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
+    fire_and_start_reload(&mut session);
+
+    let (capacity, reload_ticks, ammo_id, reserve_before) = reload_metadata(&session, mp5);
+    assert!(reload_ticks > 1);
+    assert!(session.player_weapon().expect("weapon").reloading);
+    assert_eq!(
+        session.player_action_animation(),
+        PlayerActionAnimation::Reload
+    );
+
+    let switched = step_weapon(
+        &mut session,
+        PlayerInput {
+            fire: true,
+            reload: true,
+            weapon: PlayerWeaponInput {
+                next_weapon: true,
+                ..Default::default()
+            },
+            ..PlayerInput::default()
+        },
+    );
+    assert_eq!(switched, mp5);
+    assert!(session.player_weapon().expect("weapon").reloading);
+    assert_eq!(
+        session.player_action_animation(),
+        PlayerActionAnimation::Reload
+    );
+
+    for _ in 1..reload_ticks {
+        step_default(&mut session);
+    }
+
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
+    assert_reload_completed(&session, capacity, ammo_id, reserve_before);
+    step_default(&mut session);
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, knife);
 }
