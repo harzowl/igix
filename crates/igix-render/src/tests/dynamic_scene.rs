@@ -818,3 +818,27 @@ fn view_model_fire_serial_does_not_interrupt_unfinished_action_clip() {
     advance_view_model(&mut app, Duration::ZERO);
     assert_ne!(mesh_positions(&app, entity), action_pose);
 }
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn view_model_holster_rotation_rotates_active_weapon_mesh() {
+    let mut app = view_model_test_app();
+    let variant = view_model_variants(&app)
+        .first()
+        .expect("loaded view-model variant");
+    let weapon_id = variant.weapon_id;
+    let stand_clip = variant.source.stand_clip();
+
+    activate_view_model_clip(&mut app, weapon_id, stand_clip, true, None);
+
+    let entity = view_model_batch_entity(&mut app, weapon_id, |_| true);
+    let before = mesh_positions(&app, entity);
+
+    update_view_model_weapon(&mut app, weapon_id, |weapon| {
+        weapon.aim_x_radians = -0.610_865_24;
+        weapon.aim_z_radians = -0.349_065_87;
+    });
+    advance_view_model(&mut app, Duration::ZERO);
+
+    assert_ne!(mesh_positions(&app, entity), before);
+}

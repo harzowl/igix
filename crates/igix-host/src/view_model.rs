@@ -68,6 +68,12 @@ struct ViewModelSync {
 
     /// Extra world-vertical offset from the recovered landing reaction.
     vertical_offset_metres: f32,
+
+    /// Recovered view-model lowering X rotation offset in radians.
+    aim_x_radians: f32,
+
+    /// Recovered view-model lowering Z rotation offset in radians.
+    aim_z_radians: f32,
 }
 
 impl ViewModelSync {
@@ -81,6 +87,8 @@ impl ViewModelSync {
                 clip_serial: 0,
                 muzzle_flash_visible: false,
                 vertical_offset_metres: 0.0,
+                aim_x_radians: 0.0,
+                aim_z_radians: 0.0,
             };
         }
 
@@ -92,6 +100,9 @@ impl ViewModelSync {
         let clip_serial = gameplay.session.player_animation_serial();
         let muzzle_flash_visible = gameplay.session.player_muzzle_flash_visible();
         let vertical_offset_metres = gameplay.session.camera_pose().view_model_offset_metres as f32;
+        let rotation = gameplay.session.player_view_model_rotation();
+        let aim_x_radians = rotation.x_radians;
+        let aim_z_radians = rotation.z_radians;
 
         Self {
             active_weapon_id,
@@ -100,6 +111,8 @@ impl ViewModelSync {
             clip_serial,
             muzzle_flash_visible,
             vertical_offset_metres,
+            aim_x_radians,
+            aim_z_radians,
         }
     }
 }
@@ -149,6 +162,14 @@ fn apply_view_model_sync(
 
     if model.vertical_offset_metres != sync.vertical_offset_metres {
         model.vertical_offset_metres = sync.vertical_offset_metres;
+    }
+
+    if model.aim_x_radians != sync.aim_x_radians {
+        model.aim_x_radians = sync.aim_x_radians;
+    }
+
+    if model.aim_z_radians != sync.aim_z_radians {
+        model.aim_z_radians = sync.aim_z_radians;
     }
 
     let target = if view_model_batch_visible(selected, link.muzzle_flash, sync.muzzle_flash_visible)

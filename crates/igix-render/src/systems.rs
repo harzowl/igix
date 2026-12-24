@@ -81,6 +81,12 @@ pub struct ViewModelWeapon {
     /// The recovered landing reaction dips the camera and adds `0.075` share
     /// of that dip again to the first-person rig position.
     pub vertical_offset_metres: f32,
+
+    /// Recovered view-model lowering X rotation offset in radians.
+    pub aim_x_radians: f32,
+
+    /// Recovered view-model lowering Z rotation offset in radians.
+    pub aim_z_radians: f32,
 }
 
 /// Pending animation-trigger ids emitted by view-model clip playback.
@@ -715,8 +721,10 @@ fn apply_view_model_pose(
         let Some(mut mesh) = meshes.get_mut(&batch.mesh.0) else {
             continue;
         };
+        let rotation = Quat::from_rotation_x(batch.weapon.aim_x_radians)
+            * Quat::from_rotation_z(batch.weapon.aim_z_radians);
 
-        write_view_model_section(&mut mesh, section);
+        write_view_model_section(&mut mesh, section, rotation);
     }
 }
 
@@ -724,6 +732,7 @@ fn apply_view_model_pose(
 fn write_view_model_section(
     mesh: &mut Mesh,
     section: &igix_world::viewmodel::ViewModelSectionPose,
+    rotation: Quat,
 ) {
     if mesh.count_vertices() != section.positions.len()
         || section.normals.len() != section.positions.len()
@@ -735,7 +744,12 @@ fn write_view_model_section(
         .positions
         .iter()
         .map(|position| {
-            let projected = projected_view_model_position(*position);
+            let rotated = rotation * Vec3::new(position.x, position.y, position.z);
+            let projected = projected_view_model_position(igix_core::RenderPosition {
+                x: rotated.x,
+                y: rotated.y,
+                z: rotated.z,
+            });
 
             [projected.x, projected.y, projected.z]
         })
@@ -743,7 +757,11 @@ fn write_view_model_section(
     let tangents: Vec<[f32; 4]> = section
         .normals
         .iter()
-        .map(|normal| [normal.x, normal.y, normal.z, 0.0])
+        .map(|normal| {
+            let rotated = rotation * Vec3::new(normal.x, normal.y, normal.z);
+
+            [rotated.x, rotated.y, rotated.z, 0.0]
+        })
         .collect();
 
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);

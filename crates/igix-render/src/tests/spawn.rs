@@ -178,6 +178,8 @@ fn view_model_transform_applies_world_vertical_landing_offset() {
         clip_loops: false,
         clip_serial: 0,
         vertical_offset_metres: -0.25,
+        aim_x_radians: 0.0,
+        aim_z_radians: 0.0,
     });
     app.update();
 
