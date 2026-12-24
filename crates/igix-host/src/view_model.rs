@@ -47,6 +47,9 @@ struct ViewModelSync {
     /// Whether the requested clip repeats.
     clip_loops: bool,
 
+    /// Fire animation restart counter; increments once per shot.
+    clip_serial: u64,
+
     /// Extra world-vertical offset from the recovered landing reaction.
     vertical_offset_metres: f32,
 }
@@ -59,6 +62,7 @@ impl ViewModelSync {
                 active_weapon_id: None,
                 clip_id: None,
                 clip_loops: false,
+                clip_serial: 0,
                 vertical_offset_metres: 0.0,
             };
         }
@@ -68,12 +72,14 @@ impl ViewModelSync {
             .player_weapon()
             .map(|runtime| runtime.weapon_id);
         let clips = gameplay.session.player_animation_clips();
+        let clip_serial = gameplay.session.player_animation_serial();
         let vertical_offset_metres = gameplay.session.camera_pose().view_model_offset_metres as f32;
 
         Self {
             active_weapon_id,
             clip_id: clips.weapon_clip,
             clip_loops: clips.weapon_clip_loops,
+            clip_serial,
             vertical_offset_metres,
         }
     }
@@ -115,6 +121,10 @@ fn apply_view_model_sync(
 
     if model.clip_loops != sync.clip_loops {
         model.clip_loops = sync.clip_loops;
+    }
+
+    if model.clip_serial != sync.clip_serial {
+        model.clip_serial = sync.clip_serial;
     }
 
     if model.vertical_offset_metres != sync.vertical_offset_metres {
