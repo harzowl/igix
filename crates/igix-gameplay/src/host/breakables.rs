@@ -4,6 +4,13 @@ use crate::player::WorldVector;
 use crate::systems::{BreakableKind, BreakableObject};
 
 use super::GameplaySession;
+use super::session_parts::GlassDamageState;
+
+/// Minimum randomized glass shatter threshold in loaded weapon damage units.
+const GLASS_BREAK_THRESHOLD_MIN: f64 = 0.75;
+
+/// Width of the randomized glass shatter threshold range.
+const GLASS_BREAK_THRESHOLD_RANGE: f64 = 0.75;
 
 impl GameplaySession {
     /// Installs host-resolved destructible world-object descriptors.
@@ -12,6 +19,48 @@ impl GameplaySession {
             .into_iter()
             .map(|object| (object.placement_tag, object))
             .collect();
+        self.reset_breakable_state();
+    }
+
+    /// Resets breakable damage state and randomizes loaded glass break thresholds.
+    pub(super) fn reset_breakable_state(&mut self) {
+        self.state.dynamic_state.broken_world_objects.clear();
+        self.state
+            .dynamic_state
+            .runtime_trackers
+            .glass_damage
+            .clear();
+
+        let glass_tags: Vec<u32> = self
+            .session_runtime
+            .model_geometry
+            .breakable_objects
+            .iter()
+            .filter_map(|(tag, object)| (object.kind == BreakableKind::Glass).then_some(*tag))
+            .collect();
+
+        for tag in glass_tags {
+            let threshold = self.next_glass_break_threshold();
+
+            self.state
+                .dynamic_state
+                .runtime_trackers
+                .glass_damage
+                .insert(
+                    tag,
+                    GlassDamageState {
+                        accumulated: 0.0,
+                        threshold,
+                    },
+                );
+        }
+    }
+
+    /// Draws one glass shatter threshold from the shared engine random stream.
+    fn next_glass_break_threshold(&mut self) -> f32 {
+        (GLASS_BREAK_THRESHOLD_MIN
+            + self.session_runtime.combat_random.next_unit() * GLASS_BREAK_THRESHOLD_RANGE)
+            as f32
     }
 
     /// Returns broken destructible placement tags in ascending order.
@@ -61,18 +110,19 @@ impl GameplaySession {
         })
     }
 
-    /// Marks one breakable placement destroyed and emits its shatter effects.
+    /// Applies weapon damage and destroys the placement once its durability is spent.
     pub(super) fn break_world_object(
         &mut self,
         placement_tag: u32,
         hit_point: WorldVector,
         direction: WorldVector,
+        damage: f32,
     ) {
-        if !self
+        if self
             .state
             .dynamic_state
             .broken_world_objects
-            .insert(placement_tag)
+            .contains(&placement_tag)
         {
             return;
         }
@@ -87,6 +137,45 @@ impl GameplaySession {
             return;
         };
 
+        if object.kind == BreakableKind::Glass {
+            let threshold = self
+                .state
+                .dynamic_state
+                .runtime_trackers
+                .glass_damage
+                .get(&placement_tag)
+                .map(|state| state.threshold);
+            let threshold = match threshold {
+                Some(threshold) => threshold,
+                None => self.next_glass_break_threshold(),
+            };
+            let state = self
+                .state
+                .dynamic_state
+                .runtime_trackers
+                .glass_damage
+                .entry(placement_tag)
+                .or_insert(GlassDamageState {
+                    accumulated: 0.0,
+                    threshold,
+                });
+
+            state.accumulated += damage;
+
+            if state.accumulated < state.threshold {
+                return;
+            }
+        }
+
+        self.state
+            .dynamic_state
+            .broken_world_objects
+            .insert(placement_tag);
+        self.state
+            .dynamic_state
+            .runtime_trackers
+            .glass_damage
+            .remove(&placement_tag);
         self.spawn_world_object_break(&object, hit_point, direction);
     }
 

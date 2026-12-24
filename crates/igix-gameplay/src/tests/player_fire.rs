@@ -64,6 +64,9 @@ struct TestWeapon {
     /// Loaded `Rounds/Clip` value.
     rounds_per_clip: i32,
 
+    /// Loaded `Damage Factor` value.
+    damage_factor: f32,
+
     /// Loaded `Penetration Power` value.
     penetration_power: f32,
 
@@ -88,6 +91,7 @@ impl Default for TestWeapon {
             detection_symbol: "HUMANAI_DETECTIONEVENT_GUNSHOT_RANGE",
             casing_model: "113_01_1",
             rounds_per_clip: 17,
+            damage_factor: 0.2,
             penetration_power: 1.0,
             projectile_task_type: "TASKTYPE_GUNSHOT",
         }
@@ -113,7 +117,7 @@ fn test_weapon_fields(options: &TestWeapon) -> Vec<FixtureArg> {
         1,
         "WEAPON_ID_GLOCK",
         "Glock 17",
-        0.2,
+        options.damage_factor,
         options.rounds_per_minute,
     );
 
@@ -1959,30 +1963,82 @@ fn player_hitscan_penetrates_walls_and_damages_actor_behind() {
     assert_eq!(decals, 2, "{effects:?}");
 }
 
-#[test]
-fn player_hitscan_breaks_tagged_glass_and_emits_shards() {
-    let (_temp, mut session) = penetration_test_session(false);
-    let pose = session.camera_pose();
+/// Builds one tagged glass placement matching the synthetic glass test wall.
+fn breakable_glass(position: WorldVector) -> BreakableObject {
+    let source = BreakableSource {
+        raw_task_index: 99,
+        model_instance_index: 0,
+        attachment_path: vec![0],
+        shards: vec![BreakableShard {
+            model_name: "glass_shard_test".to_owned(),
+            local_offset: igix_core::RenderPosition::new(0.0, 0.0, 0.0),
+        }],
+    };
 
-    session.set_breakable_objects(vec![BreakableObject {
+    BreakableObject {
         placement_tag: 7,
         kind: BreakableKind::Glass,
-        source: BreakableSource {
-            raw_task_index: 99,
-            model_instance_index: 0,
-            attachment_path: vec![0],
-            shards: vec![BreakableShard {
-                model_name: "glass_shard_test".to_owned(),
-                local_offset: igix_core::RenderPosition::new(0.0, 0.0, 0.0),
-            }],
-        },
-        position: pose.position,
+        position,
         basis: ModelEffectBasis::identity(),
-    }]);
+        source,
+    }
+}
+
+/// Asserts one effect snapshot contains no material decal.
+fn assert_no_impact_decal(effects: &[EffectDescriptor]) {
+    assert!(
+        !effects
+            .iter()
+            .any(|descriptor| matches!(descriptor, EffectDescriptor::Decal { .. })),
+        "{effects:?}"
+    );
+}
+
+/// Asserts one glass shot accumulated damage without breaking or leaving a decal.
+fn assert_glass_hit_below_threshold(
+    session: &GameplaySession,
+    effects: &[EffectDescriptor],
+    hit: usize,
+) {
+    assert!(
+        session.broken_world_object_tags().is_empty(),
+        "hit {hit} must accumulate below threshold"
+    );
+    assert!(!session.world_object_destroyed(99, 0, &[0]));
+    assert!(
+        session
+            .effect_model_descriptors()
+            .iter()
+            .all(|descriptor| descriptor.model_name != "glass_shard_test")
+    );
+    assert_no_impact_decal(effects);
+}
+
+#[test]
+fn player_hitscan_accumulates_glass_damage_until_threshold() {
+    let options = TestWeapon {
+        damage_factor: 0.5,
+        max_rounds_per_burst: 4,
+        fixed_view_change_x: 0.0,
+        fixed_view_change_z: 0.0,
+        random_view_change_x: 0.0,
+        random_view_change_z: 0.0,
+        ..TestWeapon::default()
+    };
+    let (_temp, mut session) = test_session(&options, true, &[], false);
+    let pose = session.camera_pose();
+
+    session.set_breakable_objects(vec![breakable_glass(pose.position)]);
 
     let mut world = CollisionWorld::new();
 
     world.add_triangles_tagged(material_wall_triangles(&session, &[3.0], 0), 7);
+
+    for hit in 1..=2 {
+        let effects = fire_into_world(&mut session, &world);
+
+        assert_glass_hit_below_threshold(&session, &effects, hit);
+    }
 
     let effects = fire_into_world(&mut session, &world);
 
@@ -1994,12 +2050,7 @@ fn player_hitscan_breaks_tagged_glass_and_emits_shards() {
             .iter()
             .any(|descriptor| descriptor.model_name == "glass_shard_test")
     );
-    assert!(
-        !effects
-            .iter()
-            .any(|descriptor| matches!(descriptor, EffectDescriptor::Decal { .. })),
-        "{effects:?}"
-    );
+    assert_no_impact_decal(&effects);
 }
 
 #[test]

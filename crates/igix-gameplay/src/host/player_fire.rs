@@ -494,6 +494,7 @@ impl GameplaySession {
                     range,
                 }),
                 false,
+                weapon.identity.damage_factor,
             )?;
         }
 
@@ -548,7 +549,7 @@ impl GameplaySession {
             return Ok(());
         };
 
-        self.apply_player_hit(outcome, None, true)
+        self.apply_player_hit(outcome, None, true, weapon.identity.damage_factor)
     }
 
     /// Samples one circular-cone spread direction using the recovered radial law.
@@ -837,6 +838,7 @@ impl GameplaySession {
         outcome: HitOutcome,
         tracer: Option<PendingTracer>,
         melee: bool,
+        weapon_damage: f32,
     ) -> Result<(), GameplayError> {
         if let Some(tracer) = tracer {
             let end_fraction = if tracer.range > 0.0 {
@@ -886,7 +888,12 @@ impl GameplaySession {
                 }
 
                 if let Some(placement_tag) = surface.object_tag {
-                    self.break_world_object(placement_tag, surface.point, outcome.direction);
+                    self.break_world_object(
+                        placement_tag,
+                        surface.point,
+                        outcome.direction,
+                        weapon_damage,
+                    );
 
                     continue;
                 }

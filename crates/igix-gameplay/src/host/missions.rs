@@ -22,7 +22,6 @@ impl GameplaySession {
         }
 
         self.session_runtime.player_combat = self.session_runtime.player_combat_template.clone();
-        self.state.dynamic_state.broken_world_objects.clear();
         self.state.dynamic_state.player_grenades.clear();
         self.state.dynamic_state.player_mines.clear();
         self.state.dynamic_state.player_missiles.clear();
@@ -44,6 +43,7 @@ impl GameplaySession {
             .runtime_trackers
             .combat_tick_remainder = 0.0;
         self.session_runtime.combat_random = crate::random::PseudoRandomState::seeded(0);
+        self.reset_breakable_state();
 
         for pickup in &mut self.state.dynamic_state.pickups {
             pickup.collected = false;

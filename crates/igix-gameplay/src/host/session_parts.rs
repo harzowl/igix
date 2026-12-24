@@ -29,7 +29,17 @@ pub(super) struct GuardSpawn {
     pub(super) instance_id: u64,
 }
 
-/// Runtime tick markers and event cursors retained across gameplay updates.
+/// Accumulated retail glass damage and randomized shatter threshold for one pane.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct GlassDamageState {
+    /// Sum of weapon damage factors applied to this glass placement.
+    pub(super) accumulated: f32,
+
+    /// Randomized break threshold selected when the glass placement initialized.
+    pub(super) threshold: f32,
+}
+
+/// Runtime tick markers, event cursors and breakable damage state.
 #[derive(Debug, Default)]
 pub struct GameplaySessionRuntimeTrackers {
     /// Last observed `Game_CutsceneDelete` request serial.
@@ -43,6 +53,9 @@ pub struct GameplaySessionRuntimeTrackers {
 
     /// Monotonic revision incremented for each retry or mission advance.
     pub(super) mission_revision: u64,
+
+    /// Glass damage accumulation and thresholds keyed by placement tag.
+    pub(super) glass_damage: BTreeMap<u32, GlassDamageState>,
 }
 
 /// Mission path, profile difficulty and optional mission sound catalog.
