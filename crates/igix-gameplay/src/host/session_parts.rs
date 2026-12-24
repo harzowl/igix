@@ -1,6 +1,6 @@
 //! Gameplay session state component records.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use igix_assets::DataRoot;
 use igix_mission::MissionData;
@@ -93,6 +93,9 @@ pub struct GameplaySessionDynamicState {
 
     /// Loaded electric-fence shock volumes in mission task order.
     pub(super) fence_hazards: Vec<crate::player::FenceHazard>,
+
+    /// Destructible world-object placement tags broken in this mission attempt.
+    pub(super) broken_world_objects: BTreeSet<u32>,
 }
 
 /// Active automatic-weapon looping sound state.
@@ -178,6 +181,9 @@ pub struct GameplaySessionModelGeometryFields {
 
     /// Loaded character-model collision spheres keyed by soldier raw task index.
     pub(super) actor_collision_bounds: BTreeMap<usize, crate::systems::ActorCollisionBounds>,
+
+    /// Destructible world objects keyed by collision placement tag.
+    pub(super) breakable_objects: BTreeMap<u32, crate::systems::BreakableObject>,
 }
 
 /// Last resolved camera pose for a gameplay session.
