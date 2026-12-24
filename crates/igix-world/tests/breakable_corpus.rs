@@ -1,15 +1,14 @@
-//! Opt-in retail corpus checks for destructible glass and fence placements.
+//! Opt-in retail corpus checks for destructible glass placements.
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
-use igix_world::{BreakableKind, WorldScene};
+use igix_world::{BreakableKind, PlacementKind, WorldScene};
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
-fn all_levels_resolve_breakable_glass_and_fence_shards() {
+fn all_levels_resolve_breakable_glass_shards() {
     let root = DataRoot::open(igix_test_support::corpus_root()).expect("corpus root");
     let mut glasses = 0;
-    let mut fences = 0;
 
     for level in 1..=14 {
         let mission = MissionPath::parse(&format!("location0/level{level}")).expect("path");
@@ -20,10 +19,12 @@ fn all_levels_resolve_breakable_glass_and_fence_shards() {
             .expect("world scene");
 
         for object in &world.presentation.effect_models.breakable_objects {
-            match object.kind {
-                BreakableKind::Glass => glasses += 1,
-                BreakableKind::Fence => fences += 1,
-            }
+            assert_eq!(object.kind, BreakableKind::Glass);
+            assert_ne!(
+                world.geometry.placements[object.placement_index].kind,
+                PlacementKind::Fence
+            );
+            glasses += 1;
 
             assert!(!object.source.shards.is_empty());
 
@@ -40,5 +41,4 @@ fn all_levels_resolve_breakable_glass_and_fence_shards() {
     }
 
     assert!(glasses > 0);
-    assert!(fences > 0);
 }

@@ -1,4 +1,4 @@
-//! Breakable glass and fence placement extraction with precomputed shards.
+//! Breakable glass placement extraction with precomputed shards.
 
 use std::collections::HashMap;
 
@@ -9,9 +9,7 @@ use crate::breakable::{BreakableKind, BreakableObject, BreakableShard, Breakable
 use crate::effect_model::EffectModelScene;
 use crate::geometry::AxisAlignedBounds;
 use crate::material::CullMode;
-use crate::model::{
-    ModelLoad, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
-};
+use crate::model::{ModelLoad, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex};
 
 /// Maximum precomputed shard models generated per breakable source model.
 const MAX_BREAKABLE_SHARDS: usize = 24;
@@ -22,7 +20,7 @@ const MIN_SHARD_SUBDIVISION_DEPTH: u32 = 1;
 /// Maximum triangle subdivision depth used before shard selection.
 const MAX_SHARD_SUBDIVISION_DEPTH: u32 = 2;
 
-/// Collects breakable glass and fence placements and loads their shard models.
+/// Collects breakable glass placements and loads their shard models.
 pub(super) fn collect_breakable_objects(
     load: &mut ModelLoad,
     definitions: Option<&GameplayDefinitions>,
@@ -66,16 +64,12 @@ pub(super) fn collect_breakable_objects(
     load.effect_models.breakable_objects = objects;
 }
 
-/// Resolves whether one placement is breakable glass or fence geometry.
+/// Resolves whether one placement is breakable glass geometry.
 fn breakable_kind(
     models: &[ModelMesh],
     placement: &ModelPlacement,
     glass_material: Option<i16>,
 ) -> Option<BreakableKind> {
-    if placement.kind == PlacementKind::Fence && placement.attachment_path.is_empty() {
-        return Some(BreakableKind::Fence);
-    }
-
     if placement.attachment_path.is_empty() {
         return None;
     }
