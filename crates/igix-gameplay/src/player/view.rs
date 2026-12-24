@@ -29,10 +29,7 @@ impl PlayerController {
 
     /// Returns the current recovered HumanView lean offsets in metres.
     pub(super) fn lean_offset(&self) -> CameraLeanOffset {
-        CameraLeanOffset {
-            sideways_metres: self.aim_state.lean_sideways_metres,
-            up_metres: self.aim_state.lean_up_metres,
-        }
+        self.aim_state.lean_offset
     }
 
     /// Returns the camera eye after applying Peek lean and sweeping against world geometry.
@@ -96,6 +93,7 @@ impl PlayerController {
                 pitch_degrees: self.effective_pitch_degrees(),
                 lean_offset: self.lean_offset(),
                 view_model_offset_metres: self.fall_view_model_offset_metres(),
+                view_model_forward_offset_metres: self.view_model_forward_offset_metres(),
                 fov_scale: self.aim_state.fov_scale,
             },
             hud: self.hud_snapshot(self.aim_state.active_target.is_some()),
@@ -181,6 +179,7 @@ impl PlayerController {
                 pitch_degrees: view_pitch,
                 lean_offset: CameraLeanOffset::default(),
                 view_model_offset_metres: 0.0,
+                view_model_forward_offset_metres: 0.0,
                 fov_scale: self.aim_state.fov_scale,
             },
             hud: self.hud_snapshot(false),

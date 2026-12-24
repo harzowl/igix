@@ -265,6 +265,13 @@ pub struct CameraPose {
     /// the camera and returns with it. Negative values move down.
     pub view_model_offset_metres: f64,
 
+    /// Forward view-model shift along the camera look direction in metres.
+    ///
+    /// Recovered `UpdateHumanTaskAimAndCollision` retracts the first-person rig
+    /// along its negative view axis when a wall lies inside the forward probe,
+    /// so negative values bring the rig toward the camera.
+    pub view_model_forward_offset_metres: f64,
+
     /// Field-of-view multiplier from the loaded weapon optic state.
     pub fov_scale: f64,
 }

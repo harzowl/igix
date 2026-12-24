@@ -74,6 +74,18 @@ fn step_player_ticks(player: &mut PlayerController, input: &PlayerInput, ticks: 
     }
 }
 
+/// Advances a test player a fixed number of reference ticks on a collision world.
+fn step_player_ticks_world(
+    player: &mut PlayerController,
+    input: &PlayerInput,
+    world: &CollisionWorld,
+    ticks: usize,
+) {
+    for _ in 0..ticks {
+        player.step(input, &general(), &locomotion(), &[], world);
+    }
+}
+
 /// Returns one player's un-leaned eye position at the supplied eye height.
 fn base_eye(player: &PlayerController, eye_height: f64) -> WorldVector {
     let position = player.position();
@@ -531,6 +543,119 @@ fn peek_lean_sweeps_the_eye_short_of_walls() {
     let pose = player.camera_pose(&world);
 
     assert!((pose.position.x + 0.30).abs() < 1.0e-4);
+}
+
+/// Builds one vertical wall plane facing a yaw-zero player at `distance`.
+fn facing_wall_world(distance: f64) -> CollisionWorld {
+    let wall = CollisionBox {
+        min: WorldVector::new(-10.0, -10.0, distance),
+        max: WorldVector::new(10.0, 10.0, distance + 0.2),
+    };
+
+    CollisionWorld::from_boxes(&[wall])
+}
+
+#[test]
+fn view_model_retracts_at_recovered_wall_probe_rate() {
+    let mut player = player_at(WorldVector::ZERO, 0.0);
+    let world = facing_wall_world(0.25);
+    let input = PlayerInput::default();
+
+    assert_eq!(
+        player.camera_pose(&world).view_model_forward_offset_metres,
+        0.0
+    );
+
+    let frame = player.step(&input, &general(), &locomotion(), &[], &world);
+
+    assert!((frame.camera.view_model_forward_offset_metres + 1.0 / 36.0).abs() < 1.0e-9);
+
+    step_player_ticks_world(&mut player, &input, &world, 8);
+
+    let hit_offset = player.camera_pose(&world).view_model_forward_offset_metres;
+
+    assert!((hit_offset + 0.25).abs() < 1.0e-9);
+
+    let clear_world = CollisionWorld::default();
+    let frame = player.step(&input, &general(), &locomotion(), &[], &clear_world);
+
+    assert!((frame.camera.view_model_forward_offset_metres - (-0.25 + 1.0 / 54.0)).abs() < 1.0e-9);
+
+    step_player_ticks_world(&mut player, &input, &clear_world, 14);
+
+    assert!(
+        player
+            .camera_pose(&clear_world)
+            .view_model_forward_offset_metres
+            .abs()
+            < 1.0e-9
+    );
+}
+
+#[test]
+fn closer_wall_retracts_the_view_model_further() {
+    let input = PlayerInput::default();
+    let near_world = facing_wall_world(0.1);
+    let far_world = facing_wall_world(0.3);
+    let mut near = player_at(WorldVector::ZERO, 0.0);
+    let mut far = player_at(WorldVector::ZERO, 0.0);
+
+    step_player_ticks_world(&mut near, &input, &near_world, 30);
+    step_player_ticks_world(&mut far, &input, &far_world, 30);
+
+    let near_offset = near
+        .camera_pose(&near_world)
+        .view_model_forward_offset_metres;
+    let far_offset = far.camera_pose(&far_world).view_model_forward_offset_metres;
+
+    assert!((near_offset + 0.4).abs() < 1.0e-9);
+    assert!((far_offset + 0.2).abs() < 1.0e-9);
+    assert!(near_offset < far_offset);
+}
+
+#[test]
+fn view_model_wall_retraction_scales_with_real_frame_time() {
+    let world = facing_wall_world(0.25);
+    let input = PlayerInput::default();
+    let mut reference = player_at(WorldVector::ZERO, 0.0);
+    let mut split = player_at(WorldVector::ZERO, 0.0);
+
+    reference.step(&input, &general(), &locomotion(), &[], &world);
+
+    for _ in 0..2 {
+        split.step_delta(&input, &general(), &locomotion(), &[], &world, 1.0 / 60.0);
+    }
+
+    let reference_offset = reference
+        .camera_pose(&world)
+        .view_model_forward_offset_metres;
+    let split_offset = split.camera_pose(&world).view_model_forward_offset_metres;
+
+    assert!((split_offset - reference_offset).abs() < 1.0e-9);
+}
+
+#[test]
+fn view_model_wall_probe_ignores_clear_space_and_walls_behind() {
+    let input = PlayerInput::default();
+    let far_wall = facing_wall_world(0.51);
+    let mut far = player_at(WorldVector::ZERO, 0.0);
+    let mut away = player_at(WorldVector::ZERO, 180.0);
+
+    step_player_ticks_world(&mut far, &input, &far_wall, 5);
+    step_player_ticks_world(&mut away, &input, &facing_wall_world(0.25), 5);
+
+    assert!(
+        far.camera_pose(&far_wall)
+            .view_model_forward_offset_metres
+            .abs()
+            < 1.0e-9
+    );
+    assert!(
+        away.camera_pose(&facing_wall_world(0.25))
+            .view_model_forward_offset_metres
+            .abs()
+            < 1.0e-9
+    );
 }
 
 #[test]

@@ -11,8 +11,8 @@ use crate::definitions::{HumanPlayerGeneral, PlayerLocomotion};
 use super::collision::{CollisionWorld, GroundProbe, MotionResult};
 use super::motion::MotionAxes;
 use super::types::{
-    InteractionEvent, InteractionTarget, PlayerFrame, PlayerInput, PlayerMotionEvent,
-    PlayerMotionEventKind, PlayerStance, StationaryGunView, WorldVector,
+    CameraLeanOffset, InteractionEvent, InteractionTarget, PlayerFrame, PlayerInput,
+    PlayerMotionEvent, PlayerMotionEventKind, PlayerStance, StationaryGunView, WorldVector,
 };
 
 /// Reference logic tick duration used by fixed-step callers and tests.
@@ -316,8 +316,7 @@ impl PlayerController {
         delta_seconds: f64,
     ) {
         if !input.peek || !self.motion_state.on_ground {
-            self.aim_state.lean_sideways_metres = 0.0;
-            self.aim_state.lean_up_metres = 0.0;
+            self.aim_state.lean_offset = CameraLeanOffset::default();
 
             return;
         }
@@ -328,7 +327,7 @@ impl PlayerController {
         let divisor = f64::from(general.lean_offset_tick_count());
         let lateral_step = low / divisor * ticks;
         let vertical_step = high / divisor * ticks;
-        let mut sideways = self.aim_state.lean_sideways_metres;
+        let mut sideways = self.aim_state.lean_offset.sideways_metres;
 
         if input.left {
             sideways = approach_aim_offset(sideways, lateral_step, -low);
@@ -342,13 +341,13 @@ impl PlayerController {
             sideways = approach_aim_offset(sideways, lateral_step, 0.0);
         }
 
-        self.aim_state.lean_sideways_metres = sideways;
+        self.aim_state.lean_offset.sideways_metres = sideways;
 
         if self.stance == PlayerStance::Crouched {
             let target = if input.forward { high } else { 0.0 };
 
-            self.aim_state.lean_up_metres =
-                approach_aim_offset(self.aim_state.lean_up_metres, vertical_step, target);
+            self.aim_state.lean_offset.up_metres =
+                approach_aim_offset(self.aim_state.lean_offset.up_metres, vertical_step, target);
         }
     }
 
@@ -564,6 +563,7 @@ impl PlayerController {
             self.update_stance(input);
             self.advance_locomotion_clip(input, locomotion, delta_seconds);
             self.update_lean_offsets(input, general, delta_seconds);
+            self.update_view_model_wall_offset(world, delta_seconds);
 
             if self.motion_state.control.fence_shock_cooldown_ticks > 0 {
                 self.motion_state.control.fence_shock_cooldown_ticks -= 1;
