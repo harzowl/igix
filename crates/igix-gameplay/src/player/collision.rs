@@ -2,6 +2,7 @@
 
 mod query;
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
 
@@ -143,6 +144,9 @@ struct CollisionVolume {
 
     /// Triangles enclosed by the bounds.
     triangles: Vec<CollisionTriangle>,
+
+    /// Optional destructible-object tag disabled by gameplay destruction state.
+    tag: Option<u32>,
 }
 
 /// Dynamic terrain collision source queried alongside static triangle batches.
@@ -181,6 +185,9 @@ pub struct CollisionWorld {
 
     /// Material indices whose recovered camera-sweep real value is positive.
     camera_pass_through_materials: Vec<bool>,
+
+    /// Destructible placement tags currently removed from collision queries.
+    disabled_tags: BTreeSet<u32>,
 }
 
 impl fmt::Debug for CollisionWorld {
@@ -209,6 +216,9 @@ pub struct SurfaceHit {
 
     /// Collision surface material identifier.
     pub material: i16,
+
+    /// Destructible placement tag when this surface belongs to a breakable object.
+    pub object_tag: Option<u32>,
 }
 
 /// Resolved swept motion result.
@@ -259,7 +269,16 @@ impl CollisionWorld {
 
     /// Adds one triangle batch and computes its spatial bounds.
     pub fn add_triangles(&mut self, triangles: Vec<CollisionTriangle>) {
-        let Some(volume) = CollisionVolume::bounded(triangles) else {
+        let Some(volume) = CollisionVolume::bounded(triangles, None) else {
+            return;
+        };
+
+        self.volumes.push(volume);
+    }
+
+    /// Adds one tagged triangle batch eligible for runtime destruction removal.
+    pub fn add_triangles_tagged(&mut self, triangles: Vec<CollisionTriangle>, tag: u32) {
+        let Some(volume) = CollisionVolume::bounded(triangles, Some(tag)) else {
             return;
         };
 
@@ -279,9 +298,23 @@ impl CollisionWorld {
     pub fn add_player_triangles(&mut self, triangles: Vec<CollisionTriangle>) {
         self.has_player_layer = true;
 
-        if let Some(volume) = CollisionVolume::bounded(triangles) {
+        if let Some(volume) = CollisionVolume::bounded(triangles, None) {
             self.player_volumes.push(volume);
         }
+    }
+
+    /// Adds one tagged human-movement triangle batch and enables the player layer.
+    pub fn add_player_triangles_tagged(&mut self, triangles: Vec<CollisionTriangle>, tag: u32) {
+        self.has_player_layer = true;
+
+        if let Some(volume) = CollisionVolume::bounded(triangles, Some(tag)) {
+            self.player_volumes.push(volume);
+        }
+    }
+
+    /// Replaces the set of destructible tags excluded from all collision queries.
+    pub fn set_disabled_tags(&mut self, tags: impl IntoIterator<Item = u32>) {
+        self.disabled_tags = tags.into_iter().collect();
     }
 
     /// Builds one collision world from a flat triangle list.
@@ -359,7 +392,7 @@ impl CollisionWorld {
     /// Returns the closest surface hit along one world-space segment.
     #[must_use]
     pub fn segment_hit(&self, start: WorldVector, end: WorldVector) -> Option<SurfaceHit> {
-        let static_hit = SurfaceHit::nearest(&self.volumes, start, end, false);
+        let static_hit = SurfaceHit::nearest(&self.volumes, start, end, false, &self.disabled_tags);
         let terrain_hit = self.oriented_terrain_hit(start, end);
 
         Self::nearest_hit(static_hit, terrain_hit)
@@ -425,13 +458,14 @@ impl CollisionWorld {
         let start = WorldVector::new(point.x, point.y + MATERIAL_PROBE_ABOVE, point.z);
         let end = WorldVector::new(point.x, start.y - MATERIAL_PROBE_DEPTH, point.z);
 
-        SurfaceHit::nearest(&self.volumes, start, end, false).map(|hit| hit.material)
+        SurfaceHit::nearest(&self.volumes, start, end, false, &self.disabled_tags)
+            .map(|hit| hit.material)
     }
 
     /// Reports whether any surface blocks a world-space segment.
     #[must_use]
     pub fn segment_blocked(&self, start: WorldVector, end: WorldVector) -> bool {
-        if query::blocks(&self.volumes, start, end, false) {
+        if query::blocks(&self.volumes, start, end, false, &self.disabled_tags) {
             return true;
         }
 
@@ -469,7 +503,13 @@ impl CollisionWorld {
     /// Queries the static player layer and oriented terrain for one segment.
     fn player_layer_hits(&self, start: WorldVector, end: WorldVector) -> PlayerLayerHits {
         PlayerLayerHits {
-            static_hit: SurfaceHit::nearest(self.player_triangle_volumes(), start, end, false),
+            static_hit: SurfaceHit::nearest(
+                self.player_triangle_volumes(),
+                start,
+                end,
+                false,
+                &self.disabled_tags,
+            ),
             terrain_hit: self.oriented_terrain_hit(start, end),
         }
     }

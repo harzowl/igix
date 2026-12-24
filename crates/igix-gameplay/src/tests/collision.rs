@@ -160,6 +160,7 @@ impl TerrainCollisionSource for InvertedTerrain {
             normal: WorldVector::vertical(-1.0),
             distance: 1.0,
             material: 1,
+            object_tag: None,
         })
     }
 

@@ -166,6 +166,9 @@ pub struct HitSurface {
 
     /// Whether the sampled ricochet roll selected a ricochet at this surface.
     pub ricochets: bool,
+
+    /// Destructible placement tag when this surface belongs to a breakable object.
+    pub object_tag: Option<u32>,
 }
 
 /// Result of one hitscan query.
@@ -396,6 +399,7 @@ impl HitOutcome {
                 penetrated: hit_penetrated,
                 ricochet_chance: hit_ricochet_chance,
                 ricochets: hit_ricochets,
+                object_tag: hit.object_tag,
             });
 
             if hit_ricochets {

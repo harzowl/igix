@@ -1,5 +1,7 @@
 //! Segment-triangle intersection and spatial volume filtering.
 
+use std::collections::BTreeSet;
+
 use crate::player::types::WorldVector;
 
 use super::{CollisionBox, CollisionTriangle, CollisionVolume, SurfaceHit, WALL_NORMAL_LIMIT};
@@ -9,7 +11,7 @@ const INTERSECTION_EPSILON: f64 = 1.0e-9;
 
 impl CollisionVolume {
     /// Builds one bounded volume from a triangle list, or `None` when empty.
-    pub(super) fn bounded(triangles: Vec<CollisionTriangle>) -> Option<Self> {
+    pub(super) fn bounded(triangles: Vec<CollisionTriangle>, tag: Option<u32>) -> Option<Self> {
         let first = *triangles.first()?;
         let mut min = first.first;
         let mut max = first.first;
@@ -29,6 +31,7 @@ impl CollisionVolume {
             min,
             max,
             triangles,
+            tag,
         })
     }
 }
@@ -40,19 +43,21 @@ impl SurfaceHit {
         start: WorldVector,
         end: WorldVector,
         wall_only: bool,
+        disabled_tags: &BTreeSet<u32>,
     ) -> Option<Self> {
         let bounds = segment_bounds(start, end);
         let mut best: Option<Self> = None;
 
         for volume in volumes {
-            if !bounds_overlap(volume.min, volume.max, bounds.min, bounds.max) {
+            if !volume_in_query(volume, &bounds, disabled_tags) {
                 continue;
             }
 
             for triangle in &volume.triangles {
-                let Some(hit) = intersect_segment(start, end, triangle, wall_only) else {
+                let Some(mut hit) = intersect_segment(start, end, triangle, wall_only) else {
                     continue;
                 };
+                hit.object_tag = volume.tag;
 
                 if best.is_none_or(|current| hit.distance < current.distance) {
                     best = Some(hit);
@@ -70,11 +75,12 @@ pub(super) fn blocks(
     start: WorldVector,
     end: WorldVector,
     wall_only: bool,
+    disabled_tags: &BTreeSet<u32>,
 ) -> bool {
     let bounds = segment_bounds(start, end);
 
     for volume in volumes {
-        if !bounds_overlap(volume.min, volume.max, bounds.min, bounds.max) {
+        if !volume_in_query(volume, &bounds, disabled_tags) {
             continue;
         }
 
@@ -86,6 +92,16 @@ pub(super) fn blocks(
     }
 
     false
+}
+
+/// Reports whether one collision volume overlaps a query and is not disabled.
+fn volume_in_query(
+    volume: &CollisionVolume,
+    bounds: &SegmentBounds,
+    disabled_tags: &BTreeSet<u32>,
+) -> bool {
+    !volume.tag.is_some_and(|tag| disabled_tags.contains(&tag))
+        && bounds_overlap(volume.min, volume.max, bounds.min, bounds.max)
 }
 
 /// Axis-aligned world-space bounds enclosing one query segment.
@@ -166,6 +182,7 @@ fn intersect_segment(
         normal,
         distance: parameter * direction.length(),
         material: triangle.material,
+        object_tag: None,
     })
 }
 

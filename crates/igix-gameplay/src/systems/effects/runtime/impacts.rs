@@ -4,6 +4,7 @@ use igix_mission::ColorRgb;
 
 use crate::definitions::MaterialImpactEffect;
 use crate::player::WorldVector;
+use crate::systems::breakable::BreakableShard;
 
 use super::super::config::{
     EffectSprite, ExplosionConfig, PARTICLE_MIN_SCREEN_HALF_PIXELS, SmokeFadeMode,
@@ -241,6 +242,62 @@ impl EffectRuntime {
                 orientation,
                 scale: IMPACT_FRAGMENT_SCALE,
                 spin_angles,
+                remaining_ticks: IMPACT_FRAGMENT_LIFETIME_TICKS,
+            });
+        }
+    }
+
+    /// Spawns moving shard fragments for one destroyed glass or fence placement.
+    pub fn spawn_breakable_shards(
+        &mut self,
+        shards: &[BreakableShard],
+        origin: WorldVector,
+        basis: ModelEffectBasis,
+        impact_point: WorldVector,
+        direction: WorldVector,
+    ) {
+        let mut random = impact_random(self.serial);
+
+        self.serial = self.serial.wrapping_add(1);
+
+        let direction = direction.normalized();
+
+        for shard in shards {
+            let offset = WorldVector::new(
+                f64::from(shard.local_offset.x),
+                f64::from(shard.local_offset.y),
+                f64::from(shard.local_offset.z),
+            );
+            let position = origin.offset_by(basis.rotate(offset));
+            let radial = position.minus(impact_point);
+            let radial = if radial.length() <= f64::EPSILON {
+                direction
+            } else {
+                radial.normalized()
+            };
+            let mut heading = radial
+                .scale(1.0)
+                .offset_by(direction.scale(0.8))
+                .offset_by(WorldVector::vertical(0.35));
+
+            if heading.length() <= f64::EPSILON {
+                heading = direction;
+            }
+
+            let speed = 1.6 + random.next_unit() * 2.2;
+            let spin = WorldVector::new(
+                (random.next_unit() - 0.5) * 0.6,
+                (random.next_unit() - 0.5) * 0.6,
+                (random.next_unit() - 0.5) * 0.6,
+            );
+
+            self.fragments.push(ImpactFragment {
+                model_name: shard.model_name.clone(),
+                position,
+                velocity: heading.normalized().scale(speed),
+                orientation: basis,
+                scale: 1.0,
+                spin_angles: spin,
                 remaining_ticks: IMPACT_FRAGMENT_LIFETIME_TICKS,
             });
         }
