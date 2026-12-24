@@ -2,6 +2,7 @@
 
 mod support;
 
+use igix_gameplay::definitions::{PlayerActionAnimation, WeaponFireClipDurations};
 use igix_gameplay::player::{CollisionBox, CollisionWorld, PlayerInput, WorldVector};
 use igix_gameplay::systems::EffectDescriptor;
 
@@ -9,6 +10,151 @@ use support::player::{
     ammo_id, fire_once, has_tracer, level_session, level9_throwable_session, select_category,
     wait_for_explosion, weapon_id,
 };
+
+/// Builds a collision wall directly ahead of the player camera.
+fn wall_ahead_world(session: &igix_gameplay::GameplaySession, distance: f64) -> CollisionWorld {
+    let pose = session.camera_pose();
+    let forward = pose.direction.normalized();
+    let center = pose.position.offset_by(forward.scale(distance));
+    let wall = CollisionBox {
+        min: WorldVector::new(center.x - 1.0, center.y - 1.0, center.z - 1.0),
+        max: WorldVector::new(center.x + 1.0, center.y + 1.0, center.z + 1.0),
+    };
+
+    CollisionWorld::from_boxes(&[wall])
+}
+
+/// Asserts the loaded knife fire and stab sound definitions exist.
+fn assert_knife_sounds_loaded(session: &igix_gameplay::GameplaySession) {
+    for name in ["knife_1", "knife_2", "stab_01"] {
+        assert!(
+            !session.definitions().sounds.playback_specs(name).is_empty(),
+            "missing loaded {name} sound definition"
+        );
+    }
+}
+
+/// Builds a synthetic knife `FireAnim1..3` duration payload.
+fn knife_fire_durations() -> WeaponFireClipDurations {
+    WeaponFireClipDurations {
+        primary: 0.7,
+        secondary: 0.7,
+        tertiary: 0.833_333_3,
+    }
+}
+
+/// Asserts one knife action variant and its loaded full-body clip id.
+fn assert_knife_variant(
+    session: &igix_gameplay::GameplaySession,
+    expected_variant: u8,
+    expected_clip: i32,
+) {
+    assert_eq!(
+        session.player_action_animation(),
+        PlayerActionAnimation::Variant {
+            index: expected_variant
+        }
+    );
+    assert_eq!(
+        session.player_animation_clips().weapon_clip,
+        Some(expected_clip)
+    );
+}
+
+/// Steps eleven cooldown ticks and fires one held knife stab.
+fn step_held_knife_stab(
+    session: &mut igix_gameplay::GameplaySession,
+    input: &PlayerInput,
+    world: &CollisionWorld,
+) {
+    for _ in 0..11 {
+        session.step(input, &[], world).expect("knife cooldown");
+    }
+
+    session.step(input, &[], world).expect("knife stab");
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_player_knife_stab_plays_loaded_fire_sound_without_material_impact() {
+    let mut session = level_session("location0/level1");
+    let knife = weapon_id(&session, "WEAPON_ID_KNIFE");
+
+    assert_knife_sounds_loaded(&session);
+
+    assert_eq!(select_category(&mut session, 0), knife);
+
+    let _ = session.drain_transient_sound_requests();
+    let world = wall_ahead_world(&session, 0.5);
+    let frame = session
+        .step(
+            &PlayerInput {
+                fire: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &world,
+        )
+        .expect("knife stab");
+
+    let sounds: Vec<String> = session
+        .drain_transient_sound_requests()
+        .into_iter()
+        .map(|request| request.sample_key)
+        .collect();
+
+    assert!(
+        sounds.iter().any(|key| key == "KNIFE_1"),
+        "loaded knife fire sample missing: {sounds:?}"
+    );
+    assert!(
+        frame
+            .effects
+            .iter()
+            .all(|descriptor| !matches!(descriptor, EffectDescriptor::Decal { .. })),
+        "{:?}",
+        frame.effects
+    );
+    assert!(
+        session.effect_model_descriptors().is_empty(),
+        "knife stab must not spawn impact fragments or casings"
+    );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_player_knife_action_clips_cycle_fire_animation_variants() {
+    let mut session = level_session("location0/level1");
+    let knife = weapon_id(&session, "WEAPON_ID_KNIFE");
+    let clips = session
+        .definitions()
+        .weapons
+        .iter()
+        .find(|weapon| weapon.identity.weapon_id == knife)
+        .expect("knife definition")
+        .animations
+        .fire
+        .clone();
+
+    assert_eq!(select_category(&mut session, 0), knife);
+    session.set_weapon_action_clip_durations(std::collections::BTreeMap::from([(
+        knife,
+        knife_fire_durations(),
+    )]));
+
+    let fire = PlayerInput {
+        fire: true,
+        ..PlayerInput::default()
+    };
+    let world = CollisionWorld::default();
+
+    session.step(&fire, &[], &world).expect("first stab");
+    assert_knife_variant(&session, 0, clips.fire_primary);
+    step_held_knife_stab(&mut session, &fire, &world);
+    assert_knife_variant(&session, 1, clips.fire_secondary);
+    step_held_knife_stab(&mut session, &fire, &world);
+    assert_knife_variant(&session, 2, clips.fire_tertiary);
+}
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
@@ -106,15 +252,7 @@ fn reserve_count(session: &igix_gameplay::GameplaySession, ammo: i32) -> i32 {
 
 /// Builds a wall collision box ahead of the player for M203 impact tests.
 fn m203_wall_world(session: &igix_gameplay::GameplaySession) -> CollisionWorld {
-    let pose = session.camera_pose();
-    let forward = pose.direction.normalized();
-    let center = pose.position.offset_by(forward.scale(8.0));
-    let wall = CollisionBox {
-        min: WorldVector::new(center.x - 1.0, center.y - 1.0, center.z - 1.0),
-        max: WorldVector::new(center.x + 1.0, center.y + 1.0, center.z + 1.0),
-    };
-
-    CollisionWorld::from_boxes(&[wall])
+    wall_ahead_world(session, 8.0)
 }
 
 /// Reports whether one explosion descriptor matches loaded radius and damage peak.
