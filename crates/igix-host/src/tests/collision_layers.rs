@@ -102,8 +102,8 @@ fn world_collision_separates_default_world_and_player_layers() {
     assert_eq!(support.material, 7);
 }
 
-#[test]
-fn world_collision_adds_glass_attachments_only_for_glass_material_queries() {
+/// Builds one synthetic glass attachment world optionally registered as breakable.
+fn glass_attachment_world(breakable: bool) -> igix_world::WorldScene {
     let (mut world, _render) = fixture::world_and_render();
 
     push_collision_placement(
@@ -119,6 +119,29 @@ fn world_collision_adds_glass_attachments_only_for_glass_material_queries() {
         )],
     );
 
+    if breakable {
+        world
+            .presentation
+            .effect_models
+            .breakable_objects
+            .push(igix_world::BreakableObject {
+                placement_index: 0,
+                kind: igix_world::BreakableKind::Glass,
+                source: igix_world::BreakableSource {
+                    raw_task_index: 2001,
+                    model_instance_index: 0,
+                    attachment_path: vec![0],
+                    shards: Vec::new(),
+                },
+            });
+    }
+
+    world
+}
+
+#[test]
+fn world_collision_adds_glass_attachments_only_for_glass_material_queries() {
+    let world = glass_attachment_world(false);
     let with_glass =
         crate::session::world_collision(&world, Some(14)).expect("stage collision with glass");
     let hit = with_glass
@@ -126,11 +149,30 @@ fn world_collision_adds_glass_attachments_only_for_glass_material_queries() {
         .expect("glass attachment collision hit");
 
     assert_eq!(hit.material, 14);
+    assert_eq!(hit.object_tag, None);
 
     let without_glass =
         crate::session::world_collision(&world, None).expect("stage collision without glass");
     assert!(
         without_glass
+            .segment_hit(WorldVector::vertical(1.0), WorldVector::vertical(-1.0))
+            .is_none()
+    );
+}
+
+#[test]
+fn tagged_breakable_collision_is_excluded_after_destruction() {
+    let world = glass_attachment_world(true);
+    let mut tagged = crate::session::world_collision(&world, None).expect("tagged collision");
+    let hit = tagged
+        .segment_hit(WorldVector::vertical(1.0), WorldVector::vertical(-1.0))
+        .expect("tagged glass hit");
+
+    assert_eq!(hit.object_tag, Some(0));
+
+    tagged.set_disabled_tags([0]);
+    assert!(
+        tagged
             .segment_hit(WorldVector::vertical(1.0), WorldVector::vertical(-1.0))
             .is_none()
     );

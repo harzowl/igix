@@ -1,6 +1,8 @@
 //! Presentation variant selection helper tests.
 
-use crate::object_presentation::{magic_object_model_active, presentation_variant_active};
+use crate::object_presentation::{
+    breakable_object_active, magic_object_model_active, presentation_variant_active,
+};
 use igix_world::{ExplodeMagicObjectEffect, ExplodeMagicObjectState};
 
 #[test]
@@ -46,4 +48,11 @@ fn magic_object_model_selection_switches_from_intact_to_destroyed() {
 
     assert!(!magic_object_model_active(&state, "300_01_1"));
     assert!(magic_object_model_active(&state, "300_02_1"));
+}
+
+#[test]
+fn broken_world_object_hides_only_its_placement_tag() {
+    assert!(breakable_object_active(&[], 5));
+    assert!(breakable_object_active(&[6], 5));
+    assert!(!breakable_object_active(&[5, 6], 5));
 }
