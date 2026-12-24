@@ -2464,7 +2464,7 @@ id = "gameplay.player.controller"
 title = "First-person player controller and HUD state"
 area = "gameplay"
 status = "provisional"
-summary = "Implement real-delta root-motion movement in all eight directions with loaded run/walk/crouch grids and movement scale, authored HumanPlayer spawn feet at the body-origin offset with initial airborne falling and cutscene-held spawn until the intro releases, first-tick surface contact resolution, recovered stance eye heights above grounded feet (1.618 m standing, 1.278 m crouched), edge-triggered jump launch with loaded QVM jump_1 sound and persistent airborne horizontal velocity, loaded air input acceleration, recovered fall gravity and landing reset, recovered single half-sine camera and view-model landing dip, recovered wall-proximity forward view-model retraction, separate default-world and player-movement collision layers with three-height triangle wall probes, level-zero ground-material lookup, slope slide, human separation and roof probing, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, immediate frame camera pose, pitch clamp, pause/resume preservation and HUD snapshots."
+summary = "Implement real-delta root-motion movement in all eight directions with loaded run/walk/crouch grids and movement scale, authored HumanPlayer spawn feet at the body-origin offset with initial airborne falling and cutscene-held spawn until the intro releases, first-tick surface contact resolution, recovered stance eye heights above grounded feet (1.618 m standing, 1.278 m crouched), edge-triggered jump launch with loaded QVM jump_1 sound and persistent airborne horizontal velocity, loaded air input acceleration, recovered fall gravity and landing reset, recovered single half-sine camera and view-model landing dip, recovered wall-proximity forward view-model retraction, separate default-world and player-movement collision layers with three-height triangle wall probes, level-zero ground-material lookup, slope slide, human separation and roof probing, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, immediate frame camera pose, 89-degree pitch clamp near the vertical pole, pause/resume preservation and HUD snapshots."
 source_refs = ["research:171", "decision:172", "decision:174"]
 implementation = [
   "crates/igix-gameplay/src/player/controller.rs",
@@ -2480,6 +2480,7 @@ implementation = [
 ]
 tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::player_moves_forward_crouches_and_clamps_pitch" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::pitch_clamps_near_vertical_without_flipping_yaw_axis" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::first_person_camera_uses_grounded_eye_height" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::collision_blocks_walls_and_steps_over_low_obstacles" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::interaction_cone_progress_orbit_camera_and_hud" },

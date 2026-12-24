@@ -502,7 +502,7 @@
 - Separation applies while the ground-settled height stands.
 - View-cone targets use hold progress; third-person orbit shows only during interactions.
 - Stationary-gun view overrides offsets: 0.2 m lateral, 0.5 m forward.
-- Pitch clamps to ±75 degrees; free-fly pause preserves state.
+- Pitch clamps to ±89 degrees, just short of the vertical pole; free-fly pause preserves state.
 - HUD/status snapshots stay separate from debug overlays.
 - Grounded locomotion clips advance from `common/anims/000.iff`.
 - Material footsteps emit on authored event `1010` crossings.
