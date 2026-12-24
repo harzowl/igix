@@ -2,10 +2,15 @@
 
 use bevy::app::Update;
 use bevy::math::Vec2;
-use bevy::prelude::App;
+use bevy::prelude::{
+    App, Children, Commands, Handle, ImageNode, Node, NodeImageMode, Query, Startup, Visibility,
+    With,
+};
+use bevy::text::FontSource;
 
 use crate::gameplay_hud::{
-    HealthFillLayout, update_gameplay_hud, weapon_crosshair_visible, weapon_hud_text,
+    HealthFillLayout, WeaponCrosshair, WeaponCrosshairFilter, spawn_weapon_crosshair,
+    update_gameplay_hud, update_weapon_crosshair, weapon_crosshair_visible, weapon_hud_text,
 };
 use igix_gameplay::definitions::{AmmoDisplayType, SightDisplayType};
 use igix_gameplay::player::WeaponHud;
@@ -16,6 +21,89 @@ fn gameplay_hud_system_queries_are_disjoint() {
 
     app.add_systems(Update, update_gameplay_hud);
     app.update();
+}
+
+/// Runs one crosshair visibility update and returns the resulting visibility.
+fn crosshair_visibility(initial: Visibility, mode: Option<bool>) -> Visibility {
+    let mut app = App::new();
+
+    match mode {
+        Some(visible) => {
+            app.add_systems(
+                Update,
+                move |mut crosshair: Query<&mut Visibility, WeaponCrosshairFilter>| {
+                    update_weapon_crosshair(&mut crosshair, visible);
+                },
+            );
+        }
+        None => {
+            app.add_systems(Update, update_gameplay_hud);
+        }
+    }
+
+    let crosshair = app.world_mut().spawn((WeaponCrosshair, initial)).id();
+
+    app.update();
+
+    *app.world()
+        .entity(crosshair)
+        .get::<Visibility>()
+        .expect("visibility")
+}
+
+#[test]
+fn spawned_crosshair_image_uses_intrinsic_sprite_size() {
+    let mut app = App::new();
+
+    app.add_systems(Startup, |mut commands: Commands| {
+        commands.spawn(Node::default()).with_children(|root| {
+            spawn_weapon_crosshair(
+                root,
+                FontSource::Handle(Handle::default()),
+                Some(Handle::default()),
+            );
+        });
+    });
+    app.update();
+
+    let crosshair = app
+        .world_mut()
+        .query_filtered::<bevy::prelude::Entity, With<WeaponCrosshair>>()
+        .single(app.world())
+        .expect("crosshair layer");
+    let children = app
+        .world()
+        .entity(crosshair)
+        .get::<Children>()
+        .expect("crosshair children");
+    let child = children.first().expect("crosshair child");
+    let image = app
+        .world()
+        .entity(*child)
+        .get::<ImageNode>()
+        .expect("crosshair image");
+
+    assert!(matches!(image.image_mode, NodeImageMode::Auto));
+}
+
+#[test]
+fn crosshair_visibility_tracks_active_weapon_sight_mode() {
+    assert_eq!(
+        crosshair_visibility(Visibility::Hidden, Some(true)),
+        Visibility::Inherited
+    );
+    assert_eq!(
+        crosshair_visibility(Visibility::Inherited, Some(false)),
+        Visibility::Hidden
+    );
+}
+
+#[test]
+fn gameplay_hud_hides_crosshair_without_active_weapon() {
+    assert_eq!(
+        crosshair_visibility(Visibility::Inherited, None),
+        Visibility::Hidden
+    );
 }
 
 #[test]

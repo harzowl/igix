@@ -55,7 +55,7 @@ const WEAPON_HUD_FONT_SIZE_PX: f32 = 22.0;
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct WeaponHudText;
 
-/// Marker for the centered crosshair glyph controlled by sight display mode.
+/// Marker for the centered crosshair layer controlled by sight display mode.
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct WeaponCrosshair;
 
@@ -145,6 +145,10 @@ pub(crate) fn spawn_gameplay_hud(
     images: &mut Assets<Image>,
     font: FontSource,
 ) {
+    let crosshair = scene
+        .hud_sprites()
+        .and_then(|sprites| sprites.crosshair.as_ref())
+        .map(|image| images.add(image.clone()));
     let sprites = scene.hud_sprites().map(|sprites| {
         (
             images.add(sprites.background.clone()),
@@ -168,12 +172,16 @@ pub(crate) fn spawn_gameplay_hud(
             }
 
             spawn_weapon_text(root, font.clone());
-            spawn_weapon_crosshair(root, font);
+            spawn_weapon_crosshair(root, font, crosshair);
         });
 }
 
 /// Spawns the centered sight crosshair toggled by loaded weapon metadata.
-fn spawn_weapon_crosshair(root: &mut bevy::prelude::ChildSpawnerCommands<'_>, font: FontSource) {
+pub(crate) fn spawn_weapon_crosshair(
+    root: &mut bevy::prelude::ChildSpawnerCommands<'_>,
+    font: FontSource,
+    sprite: Option<bevy::prelude::Handle<Image>>,
+) {
     root.spawn((
         Node {
             justify_content: JustifyContent::Center,
@@ -181,15 +189,19 @@ fn spawn_weapon_crosshair(root: &mut bevy::prelude::ChildSpawnerCommands<'_>, fo
             ..crate::ui::full_screen_node()
         },
         Visibility::Hidden,
+        WeaponCrosshair,
     ))
     .with_children(|center| {
-        center.spawn((
-            Text::new("+"),
-            TextFont::from(font).with_font_size(FontSize::Px(CROSSHAIR_FONT_SIZE_PX)),
-            TextColor(bevy::prelude::Color::WHITE),
-            hud_text_shadow(),
-            WeaponCrosshair,
-        ));
+        if let Some(image) = sprite {
+            center.spawn(ImageNode::new(image));
+        } else {
+            center.spawn((
+                Text::new("+"),
+                TextFont::from(font).with_font_size(FontSize::Px(CROSSHAIR_FONT_SIZE_PX)),
+                TextColor(bevy::prelude::Color::WHITE),
+                hud_text_shadow(),
+            ));
+        }
     });
 }
 
@@ -320,8 +332,8 @@ pub(crate) fn update_gameplay_hud(
     update_weapon_crosshair(&mut crosshair, crosshair_visible);
 }
 
-/// Applies loaded sight visibility to every centered crosshair glyph.
-fn update_weapon_crosshair(
+/// Applies loaded sight visibility to every centered crosshair layer.
+pub(crate) fn update_weapon_crosshair(
     crosshair: &mut Query<&mut Visibility, WeaponCrosshairFilter>,
     visible: bool,
 ) {

@@ -156,6 +156,8 @@
 - The same layer renders a bottom-right text HUD with the active loaded weapon display name.
 - It shows `clip / reserve` counts, or `--` for weapons without an ammo record such as the knife.
 - It updates from the active per-weapon runtime.
+- It centers the loaded status-screen crosshair sprite.
+- It shows that crosshair only when the active weapon's sight display type requests it.
 - Exact retail weapon label/icon layout and ammo widget styles remain provisional.
 - The debug HUD is a separate F3-toggleable layer, hidden by default.
 
