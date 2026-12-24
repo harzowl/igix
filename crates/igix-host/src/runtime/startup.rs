@@ -77,7 +77,7 @@ pub(crate) fn spawn_viewer_scene(
 ) {
     let window_entity = window.entity;
     let display_height = window.window.physical_height();
-    let camera = spawn_camera(&mut commands, &state, &scene);
+    let ui_camera = spawn_camera(&mut commands, &state, &scene);
     let mut overlays = ViewerOverlayContext {
         state: &state,
         scene: &scene,
@@ -87,7 +87,7 @@ pub(crate) fn spawn_viewer_scene(
         display_height,
     };
 
-    spawn_viewer_overlays(&mut commands, camera, &mut overlays);
+    spawn_viewer_overlays(&mut commands, ui_camera, &mut overlays);
     crate::cursor::install_system_cursor(&mut commands, window_entity, &scene, &mut images);
 }
 
@@ -202,8 +202,12 @@ fn spawn_viewer_text_overlays(
     );
 }
 
-/// Spawns the host-owned perspective camera with the legacy render setup.
-fn spawn_camera(commands: &mut Commands, state: &ViewerState, scene: &RenderSceneData) -> Entity {
+/// Spawns the world camera and returns the topmost view-model/UI overlay camera.
+pub(crate) fn spawn_camera(
+    commands: &mut Commands,
+    state: &ViewerState,
+    scene: &RenderSceneData,
+) -> Entity {
     let transform = state
         .camera
         .position()
@@ -219,37 +223,31 @@ fn spawn_camera(commands: &mut Commands, state: &ViewerState, scene: &RenderScen
     } else {
         Tonemapping::None
     };
-    let camera_entity = {
-        let mut entity = commands.spawn((
-            Camera3d::default(),
-            camera,
-            CompositingSpace::Srgb,
-            baseline_projection(),
-            tonemapping,
-            DebandDither::Disabled,
-            transform,
-            ViewerCamera,
-        ));
+    let mut world_camera = commands.spawn((
+        Camera3d::default(),
+        camera,
+        CompositingSpace::Srgb,
+        baseline_projection(),
+        tonemapping,
+        DebandDither::Disabled,
+        transform,
+        ViewerCamera,
+    ));
 
-        if let Some(grading) = grading.clone() {
-            entity.insert(grading);
-        }
+    if let Some(grading) = grading.clone() {
+        world_camera.insert(grading);
+    }
 
-        entity.id()
-    };
-
-    spawn_view_model_camera(commands, transform, tonemapping, grading);
-
-    camera_entity
+    spawn_view_model_camera(commands, transform, tonemapping, grading)
 }
 
-/// Spawns the overlay camera that renders first-person view-model batches on top of world effects.
+/// Spawns the topmost overlay camera for view-model batches and viewer UI.
 fn spawn_view_model_camera(
     commands: &mut Commands,
     transform: Transform,
     tonemapping: Tonemapping,
     grading: Option<ColorGrading>,
-) {
+) -> Entity {
     let mut entity = commands.spawn((
         Camera3d::default(),
         Camera {
@@ -269,6 +267,8 @@ fn spawn_view_model_camera(
     if let Some(grading) = grading {
         entity.insert(grading);
     }
+
+    entity.id()
 }
 
 /// Builds camera color grading for a non-neutral display gamma.

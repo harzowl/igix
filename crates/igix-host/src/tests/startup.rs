@@ -1,9 +1,110 @@
-//! Startup HUD style tests.
+//! Startup HUD style and camera stack tests.
 
+use bevy::app::{App, Startup};
+use bevy::camera::ClearColorConfig;
+use bevy::camera::visibility::RenderLayers;
+use bevy::prelude::{Camera, Commands, Entity, Res, ResMut, Resource, With, Without};
+use igix_core::RenderPosition;
+use igix_render::{RenderSceneData, VIEW_MODEL_RENDER_LAYER, ViewModelCamera};
+use igix_settings::Settings;
+
+use crate::camera::FreeFlyCamera;
+use crate::hud::HudModel;
+use crate::input_map::PlayerInputBindings;
 use crate::runtime::startup::{
     HUD_ALEXANDRIA_FONT_ASSET, HUD_ARIMO_FONT_ASSET, HUD_KELLY_SLAB_FONT_ASSET, gamma_grading,
-    hud_text_shadow,
+    hud_text_shadow, spawn_camera,
 };
+use crate::runtime::{ViewerCamera, ViewerState};
+use crate::tests::fixture;
+
+#[derive(Resource, Default)]
+struct SpawnedUiCamera(Option<Entity>);
+
+fn spawn_camera_system(
+    mut commands: Commands,
+    state: Res<ViewerState>,
+    scene: Res<RenderSceneData>,
+    mut spawned: ResMut<SpawnedUiCamera>,
+) {
+    spawned.0 = Some(spawn_camera(&mut commands, &state, &scene));
+}
+
+/// Builds one default viewer state and render scene for camera startup tests.
+fn viewer_state_fixture() -> (ViewerState, RenderSceneData) {
+    let (world, render) = fixture::world_and_render();
+    let settings = Settings::default();
+    let bindings =
+        PlayerInputBindings::from_config_and_profile(&settings.inputs, &settings.actions, None)
+            .expect("default input bindings");
+    let camera = FreeFlyCamera::new(
+        RenderPosition {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        0.0,
+        0.0,
+        &settings.controls,
+    );
+    let hud = HudModel::new(
+        "location0/level1",
+        &world.presentation.stats,
+        &render.stats(),
+    );
+    let state = ViewerState::new(camera, false, hud, bindings, settings.display.gamma);
+
+    (state, render)
+}
+
+#[test]
+fn spawned_ui_camera_is_topmost_view_model_overlay() {
+    let (state, render) = viewer_state_fixture();
+    let mut app = App::new();
+
+    app.insert_resource(state);
+    app.insert_resource(render);
+    app.init_resource::<SpawnedUiCamera>();
+    app.add_systems(Startup, spawn_camera_system);
+    app.update();
+
+    let ui_camera = app
+        .world()
+        .resource::<SpawnedUiCamera>()
+        .0
+        .expect("spawned UI camera");
+
+    assert!(app.world().get::<ViewModelCamera>(ui_camera).is_some());
+
+    let overlay = app
+        .world()
+        .get::<Camera>(ui_camera)
+        .expect("overlay camera");
+
+    assert_eq!(overlay.order, 1);
+    assert!(matches!(overlay.clear_color, ClearColorConfig::None));
+    assert_eq!(
+        app.world().get::<RenderLayers>(ui_camera),
+        Some(&RenderLayers::layer(VIEW_MODEL_RENDER_LAYER))
+    );
+
+    let mut world_cameras = app
+        .world_mut()
+        .query_filtered::<Entity, (With<ViewerCamera>, Without<ViewModelCamera>)>();
+    let world_camera = world_cameras
+        .iter(app.world())
+        .next()
+        .expect("world camera");
+
+    assert_ne!(world_camera, ui_camera);
+    assert_eq!(
+        app.world()
+            .get::<Camera>(world_camera)
+            .expect("world camera")
+            .order,
+        0
+    );
+}
 
 #[test]
 fn display_gamma_grades_only_non_neutral_values() {
