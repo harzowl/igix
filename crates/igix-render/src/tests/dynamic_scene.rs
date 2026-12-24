@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use bevy::mesh::{MeshVertexAttribute, VertexAttributeValues};
-use bevy::prelude::{App, Assets, Entity, Mesh3d, Time, Transform, Update};
+use bevy::prelude::{App, Assets, Entity, Mesh3d, Time, Transform, Update, Visibility, With};
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
 use igix_test_support::corpus_root;
@@ -11,7 +11,8 @@ use igix_test_support::corpus_root;
 use super::spawn::headless_app;
 use crate::camera::CameraSnapshot;
 use crate::dynamic::{
-    CharacterAnimationSelection, DynamicSectionLink, bevy_transform, update_dynamic_scene,
+    CharacterAnimationSelection, DynamicSectionLink, MuzzleFlashBatch, bevy_transform,
+    update_dynamic_scene,
 };
 use crate::scene::RenderSceneData;
 use crate::systems::{ObjectCullBound, ViewModelBatchLink, ViewModelWeapon};
@@ -221,6 +222,57 @@ fn dynamic_scene_applies_rotor_replica_transforms() {
             .get::<Transform>(replica_entity)
             .expect("replica transform"),
         bevy_transform(replica)
+    );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn dynamic_enemy_weapon_muzzle_flash_follows_character_selection() {
+    let (world, mut app) = level1_dynamic_app();
+    let (flash_entity, placement_index, raw_task_index) = {
+        let mut query = app.world_mut().query_filtered::<(
+            Entity,
+            &DynamicSectionLink,
+            &CharacterAnimationSelection,
+            &Visibility,
+        ), With<MuzzleFlashBatch>>();
+        let (entity, link, selection, visibility) = query
+            .iter(app.world())
+            .next()
+            .expect("loaded enemy weapon muzzle flash batch");
+
+        assert_eq!(*visibility, Visibility::Hidden);
+
+        (
+            entity,
+            link.position.placement_index,
+            selection.raw_task_index,
+        )
+    };
+
+    pin_camera_to_placement(&mut app, &world, placement_index);
+
+    {
+        let world_mut = app.world_mut();
+        let mut selections = world_mut.query::<&mut CharacterAnimationSelection>();
+
+        for mut selection in selections.iter_mut(world_mut) {
+            if selection.raw_task_index == raw_task_index {
+                selection.muzzle_flash_visible = true;
+            }
+        }
+    }
+
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_secs_f32(1.0 / 30.0));
+    app.update();
+
+    assert_eq!(
+        *app.world()
+            .get::<Visibility>(flash_entity)
+            .expect("flash visibility"),
+        Visibility::Visible
     );
 }
 
