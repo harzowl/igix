@@ -439,6 +439,8 @@
 - Pending switch requests process only after reload state 10 exits.
 - Switch input during reload queues and applies on the following control tick.
 - Automatic fire loop stays gated by reload/switch action lock.
+- Reload and weapon switch cancel active optic zoom and binoculars to baseline FOV.
+- Zoom, optic alternate-fire and binocular inputs are ignored during reload or switch.
 - Holding fire after refill does not start a loop or alternate fire until reload finishes.
 - Automatic fire loop sound starts only on a shot that is actually fired.
 - Cycling next/previous skips unowned and non-selectable empty weapons.

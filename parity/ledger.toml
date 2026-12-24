@@ -2549,7 +2549,7 @@ id = "gameplay.systems.combat"
 title = "Shared weapon combat runtime"
 area = "gameplay"
 status = "provisional"
-summary = "Data-driven weapon cadence/magazine/burst state from WeaponDefinition with recovered 30 Hz shot-interval ticks accumulated from real frame delta, mission-owned player loadout and AddAmmo reserves within authored limits, world gun/ammo pickup collection into owned weapons and reserve inventory with task-state updates, actor health/death, hitscan hit outcomes with penetration/material rules and player projectile-family dispatch (hitscan, unlimited-clip angled knife stabs, ballistic grenade/flashbang throws with authored physics and blast extras, proximity mine arming/countdown/activation/explosion extras, direct-flight missile physics-model/steering resolution, medipack heal factor), authored reload timing/reserve use, cycle and nine-category switching against AI actors."
+summary = "Data-driven weapon cadence/magazine/burst state from WeaponDefinition with recovered 30 Hz shot-interval ticks accumulated from real frame delta, mission-owned player loadout and AddAmmo reserves within authored limits, world gun/ammo pickup collection into owned weapons and reserve inventory with task-state updates, actor health/death, hitscan hit outcomes with penetration/material rules and player projectile-family dispatch (hitscan, unlimited-clip angled knife stabs, ballistic grenade/flashbang throws with authored physics and blast extras, proximity mine arming/countdown/activation/explosion extras, direct-flight missile physics-model/steering resolution, medipack heal factor), authored reload timing/reserve use, reload/switch zoom blocking with baseline FOV restoration, cycle and nine-category switching against AI actors."
 source_refs = ["research:166"]
 implementation = [
   "crates/igix-gameplay/src/systems/combat.rs",
@@ -2570,6 +2570,9 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/systems.rs::weapon_runtime_keeps_negative_clip_unlimited" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_fire.rs::player_weapon_cadence_uses_fixed_30_hz_ticks_across_frame_rates" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_fire.rs::automatic_weapon_loops_fire_sound_and_plays_loop_end_on_release" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_fire.rs::reload_blocks_zoom_and_restores_baseline_fov" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_fire.rs::weapon_switch_blocks_zoom_until_equipped" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_fire.rs::weapon_switch_cancels_binocular_zoom_in" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/effects_runtime.rs::hitscan_uses_loaded_material_index_and_recovered_penetration_response" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_sounds.rs::player_motion_emits_authored_material_footstep_landing_and_rain_sounds" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/loader.rs::gameplay_session_fails_closed_on_unknown_player_add_ammo" },
