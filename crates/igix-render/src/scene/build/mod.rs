@@ -60,6 +60,7 @@ impl RenderSceneData {
             model_placements: ModelPlacementPlans {
                 dynamic_placements: models.build_summary.model_placements.dynamic_placements,
                 presentation_objects: models.build_summary.model_placements.presentation_objects,
+                breakable_objects: models.build_summary.model_placements.breakable_objects,
                 effect_models: models.build_summary.model_placements.effect_models,
             },
             model_lighting,

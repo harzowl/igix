@@ -10,8 +10,8 @@ use crate::scene::build::batch::{BatchBuilder, SectionBinding};
 use crate::scene::build::dynamic::{LocalBatchGeometry, collect_dynamic_placement};
 use crate::scene::build::images::TextureTable;
 use crate::scene::data::{
-    DynamicPlacementPlan, EffectModelPlan, ModelBatchPlan, ModelPlacementPlans,
-    PresentationObjectPlan, PresentationVariantPlan, ViewModelPlan,
+    BreakableObjectPlan, DynamicPlacementPlan, EffectModelPlan, ModelBatchPlan,
+    ModelPlacementPlans, PresentationObjectPlan, PresentationVariantPlan, ViewModelPlan,
 };
 use crate::systems::ObjectCullBound;
 
@@ -67,6 +67,7 @@ impl ModelBuildResult {
         let mut local_meshes = Vec::new();
         let mut dynamic_placements = Vec::new();
         let mut presentation_objects = Vec::new();
+        let mut breakable_objects = Vec::new();
         let mut effect_models = Vec::new();
         let geometry = collect_geometry(
             world,
@@ -75,6 +76,7 @@ impl ModelBuildResult {
             &mut local_meshes,
             &mut dynamic_placements,
             &mut presentation_objects,
+            &mut breakable_objects,
         );
         collect_effect_models(world, textures, &mut local_meshes, &mut effect_models);
 
@@ -95,6 +97,7 @@ impl ModelBuildResult {
                 model_placements: ModelPlacementPlans {
                     dynamic_placements,
                     presentation_objects,
+                    breakable_objects,
                     effect_models,
                 },
                 mesh_count: 0,
@@ -136,14 +139,17 @@ fn collect_geometry(
     local_meshes: &mut Vec<Mesh>,
     dynamic_placements: &mut Vec<DynamicPlacementPlan>,
     presentation_objects: &mut Vec<PresentationObjectPlan>,
+    breakable_objects: &mut Vec<BreakableObjectPlan>,
 ) -> GeometryCounts {
     let triangle_count =
         collect_placements(world, textures, builders, local_meshes, dynamic_placements);
     let presentation_triangles =
         collect_presentation_objects(world, textures, local_meshes, presentation_objects);
+    let breakable_triangles =
+        collect_breakable_objects(world, textures, local_meshes, breakable_objects);
 
     GeometryCounts {
-        triangle_count: triangle_count + presentation_triangles,
+        triangle_count: triangle_count + presentation_triangles + breakable_triangles,
         local_mesh_count: local_meshes.len(),
     }
 }
@@ -164,6 +170,16 @@ fn is_presentation_placement_initial(world: &WorldScene, placement: &ModelPlacem
                         .eq_ignore_ascii_case(&placement.model_name)
                 })
         })
+}
+
+/// Reports whether one placement is rendered through a breakable object plan.
+fn is_breakable_placement(world: &WorldScene, placement_index: usize) -> bool {
+    world
+        .presentation
+        .effect_models
+        .breakable_objects
+        .iter()
+        .any(|object| object.placement_index == placement_index)
 }
 
 /// Collects static, dynamic and skipped placements in source order.
@@ -199,6 +215,10 @@ fn collect_placements(
                 local_meshes,
                 dynamic_placements,
             );
+            continue;
+        }
+
+        if is_breakable_placement(world, placement_index) {
             continue;
         }
 
@@ -259,6 +279,69 @@ fn collect_presentation_objects(
     triangle_count
 }
 
+/// Builds local-space plans for destructible breakable placements.
+fn collect_breakable_objects(
+    world: &WorldScene,
+    textures: &TextureTable,
+    local_meshes: &mut Vec<Mesh>,
+    breakable_objects: &mut Vec<BreakableObjectPlan>,
+) -> usize {
+    let mut triangle_count = 0;
+
+    for object in &world.presentation.effect_models.breakable_objects {
+        if world
+            .presentation
+            .dynamics
+            .is_dynamic_placement(object.placement_index)
+        {
+            continue;
+        }
+
+        let Ok(placement_index) = u32::try_from(object.placement_index) else {
+            continue;
+        };
+        let Some(placement) = world.geometry.placements.get(object.placement_index) else {
+            continue;
+        };
+        let Some(geometry) = collect_local_geometry(world, placement, textures, local_meshes)
+        else {
+            continue;
+        };
+
+        if geometry.batches.is_empty() {
+            continue;
+        }
+
+        triangle_count += geometry.triangle_count;
+        breakable_objects.push(BreakableObjectPlan {
+            placement_index,
+            local_center: geometry.local_center,
+            local_radius: geometry.local_radius,
+            batches: geometry.batches,
+            initial_transform: placement.transform,
+        });
+    }
+
+    triangle_count
+}
+
+/// Collects local-space batches for one placement when its model is loaded.
+fn collect_local_geometry(
+    world: &WorldScene,
+    placement: &ModelPlacement,
+    textures: &TextureTable,
+    local_meshes: &mut Vec<Mesh>,
+) -> Option<LocalBatchGeometry> {
+    let model = world.geometry.models.get(placement.mesh_index)?;
+
+    Some(LocalBatchGeometry::collect(
+        placement,
+        model,
+        textures,
+        local_meshes,
+    ))
+}
+
 /// Variant plans and triangle total collected for one presentation object.
 struct PresentationVariantCollection {
     /// Variant plans in source order, omitting placements without model data.
@@ -280,10 +363,10 @@ fn collect_object_variants(
     let mut triangle_count = 0;
 
     for placement in &object.variants {
-        let Some(model) = world.geometry.models.get(placement.mesh_index) else {
+        let Some(geometry) = collect_local_geometry(world, placement, textures, local_meshes)
+        else {
             continue;
         };
-        let geometry = LocalBatchGeometry::collect(placement, model, textures, local_meshes);
         let active_initially = initial_model_name
             .is_some_and(|initial| initial.eq_ignore_ascii_case(&placement.model_name));
 
@@ -385,6 +468,12 @@ fn append_local_meshes(result: &mut ModelBuildResult, local_meshes: Vec<Mesh>, l
             for batch in &mut variant.batches {
                 batch.mesh_index += offset;
             }
+        }
+    }
+
+    for object in &mut result.build_summary.model_placements.breakable_objects {
+        for batch in &mut object.batches {
+            batch.mesh_index += offset;
         }
     }
 

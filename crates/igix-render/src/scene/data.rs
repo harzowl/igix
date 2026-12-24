@@ -290,8 +290,30 @@ pub(crate) struct ModelPlacementPlans {
     /// Selectable object model variants rendered as toggleable local entities.
     pub presentation_objects: Vec<PresentationObjectPlan>,
 
+    /// Destructible glass and fence placements hidden after destruction.
+    pub breakable_objects: Vec<BreakableObjectPlan>,
+
     /// Transient gameplay effect models rendered as runtime instances.
     pub effect_models: Vec<EffectModelPlan>,
+}
+
+/// One destructible placement rendered as its own hideable model entity.
+#[derive(Debug, Clone)]
+pub(crate) struct BreakableObjectPlan {
+    /// Collision placement tag shared with gameplay destruction state.
+    pub placement_index: u32,
+
+    /// Model-local culling sphere centre.
+    pub local_center: Vec3,
+
+    /// Model-local culling sphere radius.
+    pub local_radius: f32,
+
+    /// Local-space section meshes making up this placement.
+    pub batches: Vec<DynamicBatchPlan>,
+
+    /// Authored placement transform.
+    pub initial_transform: SceneTransform,
 }
 
 /// One transient effect model with local-space material batches.
