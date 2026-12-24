@@ -252,7 +252,7 @@ pub struct CameraPose {
     /// Active contextual camera mode.
     pub mode: CameraMode,
 
-    /// Camera pitch in degrees clamped to `-75..=75`.
+    /// Camera pitch in degrees clamped to `-89..=89`.
     pub pitch_degrees: f64,
 
     /// Recovered Peek/lean offsets applied to the camera eye.

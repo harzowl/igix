@@ -147,7 +147,29 @@ fn player_moves_forward_crouches_and_clamps_pitch() {
         &CollisionWorld::default(),
     );
 
-    assert_eq!(frame.camera.pitch_degrees, 75.0);
+    assert_eq!(frame.camera.pitch_degrees, 89.0);
+}
+
+#[test]
+fn pitch_clamps_near_vertical_without_flipping_yaw_axis() {
+    let mut player = player_at(WorldVector::ZERO, 25.0);
+
+    player.look(0.0, 10000.0);
+
+    let up = player.camera_pose(&CollisionWorld::default());
+    let up_heading = WorldVector::horizontal(up.direction.x, up.direction.z).normalized();
+
+    assert_eq!(up.pitch_degrees, 89.0);
+    assert!(up.direction.y > 0.999 && up.direction.y < 1.0);
+
+    player.look(0.0, -20000.0);
+
+    let down = player.camera_pose(&CollisionWorld::default());
+    let down_heading = WorldVector::horizontal(down.direction.x, down.direction.z).normalized();
+
+    assert_eq!(down.pitch_degrees, -89.0);
+    assert!(down.direction.y < -0.999 && down.direction.y > -1.0);
+    assert!((up_heading.dot(down_heading) - 1.0).abs() < 1.0e-9);
 }
 
 #[test]

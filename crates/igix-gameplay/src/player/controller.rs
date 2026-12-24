@@ -43,7 +43,10 @@ pub(super) const GUN_VIEW_LATERAL: f64 = 0.2;
 pub(super) const GUN_VIEW_FORWARD: f64 = 0.5;
 
 /// Maximum absolute camera pitch in degrees.
-pub(super) const MAX_PITCH_DEGREES: f64 = 75.0;
+///
+/// Recovered `HumanCamera` input clamps pitch to `1.5533430576324463` radians
+/// (`89` degrees), just short of the vertical pole where horizontal axes flip.
+pub(super) const MAX_PITCH_DEGREES: f64 = 89.0;
 
 /// Per-tick decay applied to accumulated weapon view-recoil offsets.
 const ENGINE_WEAPON_RECOIL_DECAY: f64 = 0.9;
