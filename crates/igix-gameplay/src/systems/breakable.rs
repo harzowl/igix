@@ -11,9 +11,6 @@ use super::effects::ModelEffectBasis;
 pub enum BreakableKind {
     /// Shatterable glass pane attachment.
     Glass,
-
-    /// Destructible fence placement.
-    Fence,
 }
 
 /// One precomputed shard model emitted when a breakable object is destroyed.

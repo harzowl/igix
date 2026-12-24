@@ -32,12 +32,10 @@ impl GameplaySession {
             .position()
             .offset_by(WorldVector::vertical(PLAYER_BODY_SAMPLE_HEIGHT_METRES));
         let in_active_fence = self.state.dynamic_state.fence_hazards.iter().any(|hazard| {
-            !self.fence_destroyed(hazard.raw_task_index)
-                && self
-                    .session_flow
-                    .flow
-                    .fence_active(hazard.raw_task_index)
-                    .unwrap_or(false)
+            self.session_flow
+                .flow
+                .fence_active(hazard.raw_task_index)
+                .unwrap_or(false)
                 && hazard.contains_point(body_point)
         });
 

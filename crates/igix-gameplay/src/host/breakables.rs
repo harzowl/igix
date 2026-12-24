@@ -1,7 +1,7 @@
-//! Destructible glass and fence world-object state and shatter effects.
+//! Destructible glass world-object state and shatter effects.
 
 use crate::player::WorldVector;
-use crate::systems::{BreakableKind, BreakableObject};
+use crate::systems::BreakableObject;
 
 use super::GameplaySession;
 use super::session_parts::GlassDamageState;
@@ -35,8 +35,8 @@ impl GameplaySession {
             .session_runtime
             .model_geometry
             .breakable_objects
-            .iter()
-            .filter_map(|(tag, object)| (object.kind == BreakableKind::Glass).then_some(*tag))
+            .keys()
+            .copied()
             .collect();
 
         for tag in glass_tags {
@@ -103,13 +103,6 @@ impl GameplaySession {
         })
     }
 
-    /// Reports whether one fence task's breakable placement has been destroyed.
-    pub(super) fn fence_destroyed(&self, raw_task_index: usize) -> bool {
-        self.broken_breakable_objects().any(|object| {
-            object.kind == BreakableKind::Fence && object.source.raw_task_index == raw_task_index
-        })
-    }
-
     /// Applies weapon damage and destroys the placement once its durability is spent.
     pub(super) fn break_world_object(
         &mut self,
@@ -137,34 +130,32 @@ impl GameplaySession {
             return;
         };
 
-        if object.kind == BreakableKind::Glass {
-            let threshold = self
-                .state
-                .dynamic_state
-                .runtime_trackers
-                .glass_damage
-                .get(&placement_tag)
-                .map(|state| state.threshold);
-            let threshold = match threshold {
-                Some(threshold) => threshold,
-                None => self.next_glass_break_threshold(),
-            };
-            let state = self
-                .state
-                .dynamic_state
-                .runtime_trackers
-                .glass_damage
-                .entry(placement_tag)
-                .or_insert(GlassDamageState {
-                    accumulated: 0.0,
-                    threshold,
-                });
+        let threshold = self
+            .state
+            .dynamic_state
+            .runtime_trackers
+            .glass_damage
+            .get(&placement_tag)
+            .map(|state| state.threshold);
+        let threshold = match threshold {
+            Some(threshold) => threshold,
+            None => self.next_glass_break_threshold(),
+        };
+        let state = self
+            .state
+            .dynamic_state
+            .runtime_trackers
+            .glass_damage
+            .entry(placement_tag)
+            .or_insert(GlassDamageState {
+                accumulated: 0.0,
+                threshold,
+            });
 
-            state.accumulated += damage;
+        state.accumulated += damage;
 
-            if state.accumulated < state.threshold {
-                return;
-            }
+        if state.accumulated < state.threshold {
+            return;
         }
 
         self.state
@@ -194,13 +185,11 @@ impl GameplaySession {
             direction,
         );
 
-        if object.kind == BreakableKind::Glass {
-            let sound = format!(
-                "glass_crush_{}",
-                self.session_runtime.combat_random.bounded(3) + 1
-            );
+        let sound = format!(
+            "glass_crush_{}",
+            self.session_runtime.combat_random.bounded(3) + 1
+        );
 
-            self.queue_effect_sound(&sound, hit_point, false);
-        }
+        self.queue_effect_sound(&sound, hit_point, false);
     }
 }

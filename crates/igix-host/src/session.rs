@@ -13,10 +13,7 @@ use igix_gameplay::definitions::{GameplayDefinitions, WeaponFireClipDurations};
 use igix_gameplay::player::{
     CollisionTriangle, CollisionWorld, FenceHazard, SurfaceHit, TerrainCollisionSource, WorldVector,
 };
-use igix_gameplay::systems::{
-    BreakableKind as GameplayBreakableKind, BreakableObject as GameplayBreakableObject,
-    ModelEffectBasis,
-};
+use igix_gameplay::systems::{BreakableObject as GameplayBreakableObject, ModelEffectBasis};
 use igix_gameplay::{GameplayAudioSettings, GameplaySession};
 use igix_render::{RenderSceneData, StaticRenderPlugin};
 use igix_settings::Settings;
@@ -292,14 +289,10 @@ fn gameplay_breakable_objects(world: &WorldScene) -> Vec<GameplayBreakableObject
                         .rotate_direction(SceneDirection::horizontal(0.0, 1.0)),
                 ),
             };
-            let kind = match object.kind {
-                WorldBreakableKind::Glass => GameplayBreakableKind::Glass,
-                WorldBreakableKind::Fence => GameplayBreakableKind::Fence,
-            };
 
             Some(GameplayBreakableObject {
                 placement_tag,
-                kind,
+                kind: object.kind,
                 source: object.source.clone(),
                 position: world_vector(transform.translation),
                 basis,
