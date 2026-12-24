@@ -145,8 +145,8 @@ runtime: `systems/combat.rs`, `host/player_fire.rs`, `systems/effects`.
 | `primary_task_type` / `secondary_task_type` | Unused metadata | Recovered callback-routing task types at `+0x254`/`+0x25c`; IGIX evaluates parsed impact blocks directly while still validating these task-type tokens. |
 | `impact.flag_a` | Consumed | Recovered `GunShotEffect` dust gate: enabled impacts deterministically start the recovered two-particle `concrete1.spr` burst with engine-only recovered offsets, velocity, lifetime, rotation, size growth and 127/255 grey tint. |
 | `impact.flag_b` | Consumed | Recovered `GunShotEffect` secondary `Explosion0` gate: enabled impacts spawn the recovered 0.5 m radius / 5 m falloff burst with `2..4` random fragments, no fireballs and no sound. |
-| `impact.primary_texture`, `decal_scale` | Consumed | Authored decal texture and scale drive persistent surface decals; missing decal texture art skips rendering with a host diagnostic. |
-| `impact.secondary_texture`, `effect_resource` | Unused metadata | Loaded and validated with impact blocks and their textures are included in effect-art lookup; bullet-hole placement currently consumes the selected block's primary texture, and the recovered secondary-burst particle emitter resource is not yet rendered by host effects. |
+| `impact.primary_texture`, `impact.secondary_texture`, `decal_scale` | Consumed | Authored decal texture and scale drive persistent surface decals; single-shot front/back surface impacts select the recovered stopping texture (`secondary_texture` when present, otherwise `primary_texture`), and missing decal texture art skips rendering with a host diagnostic. |
+| `impact.effect_resource` | Consumed | Authored fragment model stem spawns the recovered `2..4` `Fragment` transient model instances for an enabled secondary `Explosion0` burst with 45-tick lifetime, 340..680 raw/tick cone velocity, 0.98 damping, recovered gravity, decaying Euler spin and 0.1 model scale; world assembly loads these stems as transient effect models. |
 
 ## Physics object definitions
 
