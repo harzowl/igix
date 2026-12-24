@@ -160,6 +160,8 @@
 - `Smoke` loads all 21 declared emitter fields.
 - Fields cover cone, capacity, disc radius, spread, velocity, RGB, hold/fade, sprite, growth.
 - Fields also cover rotation speeds, intensity, generate factor and movement flag.
+- It orients each cone by the recovered raw `Rz(gamma) * Rx(alpha)` pitch/yaw basis.
+- Random cone spread stays within half the authored `Maximum Random Angle`.
 - It emits capacity-limited deterministic particles.
 - Every smoke emitter uses its raw task index as particle identity.
 - `Move Particles` applies per-tick emitter movement even without new emission.
