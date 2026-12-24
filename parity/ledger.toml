@@ -1965,7 +1965,7 @@ id = "viewer.gameplay_view_model"
 title = "First-person hand and weapon view model"
 area = "viewer"
 status = "provisional"
-summary = "Load retail HumanView 005_01_1 arm/hand variants with skeleton 5 posed by each cycle weapon's stand clip, attach each equipped weapon model from gameplay definitions rigidly at recovered HumanView bone 3 using its evaluated bone transform, deduplicate shared textures, apply the recovered HumanView projection width, render all camera-local variants in the same propagated frame as the camera including the recovered world-vertical landing reaction offset, and toggle the active variant from the gameplay weapon runtime."
+summary = "Load retail HumanView 005_01_1 arm/hand variants with skeleton 5 posed by each cycle weapon's stand clip, attach each equipped weapon model from gameplay definitions rigidly at recovered HumanView bone 3 using its evaluated bone transform, deduplicate shared textures, apply the recovered HumanView projection width, render all camera-local variants in the same propagated frame as the camera including the recovered world-vertical landing reaction offset and wall-proximity forward retraction, and toggle the active variant from the gameplay weapon runtime."
 source_refs = ["research:166", "research:167", "research:171", "issue:209"]
 implementation = [
   "crates/igix-world/src/viewmodel.rs",
@@ -1987,6 +1987,7 @@ tests = [
   { tier = "corpus", reference = "crates/igix-world/tests/viewmodel_corpus.rs::view_model_loads_selectable_cycle_weapon_variants" },
   { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::view_model_transform_tracks_camera_in_the_same_propagated_frame" },
   { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::view_model_transform_applies_world_vertical_landing_offset" },
+  { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::view_model_transform_applies_recovered_forward_wall_offset" },
   { tier = "unit", reference = "crates/igix-render/src/tests/spawn.rs::spawn_scene_creates_toggleable_view_model_variants" },
   { tier = "unit", reference = "crates/igix-render/src/scene/build/viewmodel.rs::tests::view_model_projection_matches_retail_thirty_degree_half_field" },
   { tier = "unit", reference = "crates/igix-host/src/tests/view_model.rs::view_model_matches_active_gameplay_weapon" },
@@ -2463,7 +2464,7 @@ id = "gameplay.player.controller"
 title = "First-person player controller and HUD state"
 area = "gameplay"
 status = "provisional"
-summary = "Implement real-delta root-motion movement in all eight directions with loaded run/walk/crouch grids and movement scale, authored HumanPlayer spawn feet at the body-origin offset with initial airborne falling and cutscene-held spawn until the intro releases, first-tick surface contact resolution, recovered stance eye heights above grounded feet (1.618 m standing, 1.278 m crouched), edge-triggered jump launch with loaded QVM jump_1 sound and persistent airborne horizontal velocity, loaded air input acceleration, recovered fall gravity and landing reset, recovered single half-sine camera and view-model landing dip, separate default-world and player-movement collision layers with three-height triangle wall probes, level-zero ground-material lookup, slope slide, human separation and roof probing, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, immediate frame camera pose, pitch clamp, pause/resume preservation and HUD snapshots."
+summary = "Implement real-delta root-motion movement in all eight directions with loaded run/walk/crouch grids and movement scale, authored HumanPlayer spawn feet at the body-origin offset with initial airborne falling and cutscene-held spawn until the intro releases, first-tick surface contact resolution, recovered stance eye heights above grounded feet (1.618 m standing, 1.278 m crouched), edge-triggered jump launch with loaded QVM jump_1 sound and persistent airborne horizontal velocity, loaded air input acceleration, recovered fall gravity and landing reset, recovered single half-sine camera and view-model landing dip, recovered wall-proximity forward view-model retraction, separate default-world and player-movement collision layers with three-height triangle wall probes, level-zero ground-material lookup, slope slide, human separation and roof probing, view-cone interactions with progress, contextual orbit and stationary-gun camera modes, immediate frame camera pose, pitch clamp, pause/resume preservation and HUD snapshots."
 source_refs = ["research:171", "decision:172", "decision:174"]
 implementation = [
   "crates/igix-gameplay/src/player/controller.rs",
@@ -2501,6 +2502,10 @@ tests = [
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player_sounds.rs::jump_takeoff_plays_authored_jump_sound_once_per_edge" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/movement.rs::held_jump_requires_release_before_relaunch" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::holding_jump_does_not_fly" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::view_model_retracts_at_recovered_wall_probe_rate" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::closer_wall_retracts_the_view_model_further" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::view_model_wall_retraction_scales_with_real_frame_time" },
+  { tier = "unit", reference = "crates/igix-gameplay/src/tests/player.rs::view_model_wall_probe_ignores_clear_space_and_walls_behind" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::collision_world_uses_triangle_gap_instead_of_bounding_box" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::sweep_slides_along_wall_at_retail_skin_distance" },
   { tier = "unit", reference = "crates/igix-gameplay/src/tests/collision.rs::ground_probe_follows_sloped_terrain_triangles" },

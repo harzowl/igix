@@ -508,6 +508,11 @@
 - Material footsteps emit on authored event `1010` crossings.
 - In active rain, footsteps play non-looping `walk_rain_<slot>` instead of looping rain beds.
 - Held Peek applies HumanView lean offsets to swept camera eye and zeroes them on release.
+- First-person view-model wall probe casts 2048 raw units (0.5 m) along the view axis from the eye.
+- A hit retracts the rig toward the camera at 113.77777862548828 raw units per 30 Hz tick.
+- With no hit the rig returns at 75.85185241699219 raw units per 30 Hz tick.
+- Retraction target is hit distance minus the 2048-raw-unit probe; closer walls retract further.
+- Step distance scales with real frame delta so the timing keeps fixed 30 Hz behavior.
 - `step_delta` advances by real frame delta without a fixed-rate cap.
 - Jump launch is edge-triggered and uses loaded vertical speed times `5 / 18`.
 - It queues engine-named `jump_1` sound resolved from `common/sounds/sounds.qvm`.

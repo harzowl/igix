@@ -205,6 +205,8 @@
 - Peek applies the recovered body-state `0x2c` lean offsets to the swept camera eye.
 - Landings apply the recovered single half-sine camera dip.
 - The view model drops an additional `0.075` share of the dip before both return together.
+- A forward probe from the eye retracts the view model toward the camera near walls.
+- The renderer applies the recovered shift along the camera look axis in the same frame.
 - Weapon switching plays the recovered non-skippable holster/equip pose.
 - The hand and weapon rotate to authored lower targets (`-35°` X and `-20°` Z).
 - That takes eleven recovered 30 Hz updates at `3.3333°/1.905°/update`.
