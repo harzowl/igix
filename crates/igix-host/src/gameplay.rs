@@ -472,6 +472,9 @@ fn advance_gameplay_frame(
             .session
             .advance(delta_seconds, input, &[], &gameplay.collision)
             .map_or(0, |frame| frame.combat_ticks);
+        let disabled_tags = gameplay.session.broken_world_object_tags();
+
+        gameplay.collision.set_disabled_tags(disabled_tags);
         sync_world_explosions(&mut gameplay.session, &mut gameplay.vehicles);
         sync_rocket_targets(&mut gameplay.session, &mut gameplay.vehicles);
 

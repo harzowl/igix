@@ -13,10 +13,16 @@ use igix_gameplay::definitions::{GameplayDefinitions, WeaponFireClipDurations};
 use igix_gameplay::player::{
     CollisionTriangle, CollisionWorld, FenceHazard, SurfaceHit, TerrainCollisionSource, WorldVector,
 };
+use igix_gameplay::systems::{
+    BreakableKind as GameplayBreakableKind, BreakableObject as GameplayBreakableObject,
+    ModelEffectBasis,
+};
 use igix_gameplay::{GameplayAudioSettings, GameplaySession};
 use igix_render::{RenderSceneData, StaticRenderPlugin};
 use igix_settings::Settings;
-use igix_world::{SceneDirection, TerrainCollider, WorldScene};
+use igix_world::{
+    BreakableKind as WorldBreakableKind, SceneDirection, TerrainCollider, WorldScene,
+};
 
 use crate::camera::FreeFlyCamera;
 use crate::error::HostError;
@@ -136,6 +142,10 @@ impl ViewerSession {
         } else {
             std::collections::BTreeMap::new()
         };
+        let breakable_objects = gameplay
+            .as_ref()
+            .map(|_| gameplay_breakable_objects(world))
+            .unwrap_or_default();
         let reload_clip_durations = gameplay
             .as_ref()
             .map(|session| weapon_reload_clip_durations(world, session.definitions()))
@@ -147,6 +157,7 @@ impl ViewerSession {
         let gameplay = gameplay
             .map(|mut session| {
                 session.set_fence_hazards(fence_hazards);
+                session.set_breakable_objects(breakable_objects);
                 session.set_weapon_model_points(weapon_model_points);
                 session.set_weapon_launch_points(weapon_launch_points);
                 session.set_model_magic_vertices(model_magic_vertices);
@@ -247,6 +258,54 @@ impl ViewerSession {
     pub(crate) fn state(&self) -> &ViewerState {
         &self.state
     }
+}
+
+/// Converts loaded world breakable placements into gameplay destruction descriptors.
+fn gameplay_breakable_objects(world: &WorldScene) -> Vec<GameplayBreakableObject> {
+    world
+        .presentation
+        .effect_models
+        .breakable_objects
+        .iter()
+        .filter_map(|object| {
+            if world
+                .presentation
+                .dynamics
+                .is_dynamic_placement(object.placement_index)
+            {
+                return None;
+            }
+
+            let placement_tag = u32::try_from(object.placement_index).ok()?;
+            let placement = world.geometry.placements.get(object.placement_index)?;
+            let transform = placement.transform;
+            let basis = ModelEffectBasis {
+                right: direction_vector(
+                    transform
+                        .rotation
+                        .rotate_direction(SceneDirection::horizontal(1.0, 0.0)),
+                ),
+                up: direction_vector(transform.rotation.rotate_direction(SceneDirection::up())),
+                back: direction_vector(
+                    transform
+                        .rotation
+                        .rotate_direction(SceneDirection::horizontal(0.0, 1.0)),
+                ),
+            };
+            let kind = match object.kind {
+                WorldBreakableKind::Glass => GameplayBreakableKind::Glass,
+                WorldBreakableKind::Fence => GameplayBreakableKind::Fence,
+            };
+
+            Some(GameplayBreakableObject {
+                placement_tag,
+                kind,
+                source: object.source.clone(),
+                position: world_vector(transform.translation),
+                basis,
+            })
+        })
+        .collect()
 }
 
 /// Converts loaded world actor model bounds into gameplay collision spheres.
@@ -514,34 +573,81 @@ struct FenceAnchorExtents {
     second_x: f64,
 }
 
+/// Reports whether one placement kind is excluded from world collision assembly.
+fn placement_excluded_from_collision(kind: igix_world::PlacementKind) -> bool {
+    matches!(
+        kind,
+        igix_world::PlacementKind::EnemyWeapon
+            | igix_world::PlacementKind::GunPickup
+            | igix_world::PlacementKind::AmmoPickup
+            | igix_world::PlacementKind::Car
+            | igix_world::PlacementKind::Heli
+            | igix_world::PlacementKind::Plane
+            | igix_world::PlacementKind::Train
+    )
+}
+
+/// Resolves one non-dynamic placement's breakable family.
+fn placement_breakable_kind(
+    world: &WorldScene,
+    placement_index: usize,
+    dynamic: bool,
+) -> Option<WorldBreakableKind> {
+    if dynamic {
+        return None;
+    }
+
+    world
+        .presentation
+        .effect_models
+        .breakable_objects
+        .iter()
+        .find(|object| object.placement_index == placement_index)
+        .map(|object| object.kind)
+}
+
+/// Resolves whether one placement contributes collidable glass geometry.
+fn placement_glass_collision(
+    world: &WorldScene,
+    placement: &igix_world::ModelPlacement,
+    dynamic: bool,
+    breakable: Option<WorldBreakableKind>,
+    glass_material: Option<i16>,
+) -> bool {
+    if breakable == Some(WorldBreakableKind::Glass) {
+        return true;
+    }
+
+    !dynamic
+        && !placement.attachment_path.is_empty()
+        && glass_material
+            .is_some_and(|material| placement_has_collision_material(world, placement, material))
+}
+
 /// Appends transformed model collision triangles for every placement.
 fn add_placement_collision(
     collision: &mut CollisionWorld,
     world: &WorldScene,
     glass_material: Option<i16>,
 ) {
-    for placement in &world.geometry.placements {
-        if matches!(
-            placement.kind,
-            igix_world::PlacementKind::EnemyWeapon
-                | igix_world::PlacementKind::GunPickup
-                | igix_world::PlacementKind::AmmoPickup
-                | igix_world::PlacementKind::Car
-                | igix_world::PlacementKind::Heli
-                | igix_world::PlacementKind::Plane
-                | igix_world::PlacementKind::Train
-        ) {
+    for (placement_index, placement) in world.geometry.placements.iter().enumerate() {
+        if placement_excluded_from_collision(placement.kind) {
             continue;
         }
 
-        let glass_attachment = !placement.attachment_path.is_empty()
-            && glass_material.is_some_and(|material| {
-                placement_has_collision_material(world, placement, material)
-            });
+        let dynamic = world
+            .presentation
+            .dynamics
+            .is_dynamic_placement(placement_index);
+        let breakable = placement_breakable_kind(world, placement_index, dynamic);
+        let glass_attachment =
+            placement_glass_collision(world, placement, dynamic, breakable, glass_material);
 
         if !placement.attachment_path.is_empty() && !glass_attachment {
             continue;
         }
+
+        let tag = breakable.and_then(|_| u32::try_from(placement_index).ok());
 
         let Some(mesh) = world.geometry.models.get(placement.mesh_index) else {
             continue;
@@ -554,7 +660,7 @@ fn add_placement_collision(
         );
 
         for part in &mesh.collision_parts {
-            add_part_collision(collision, part, placement.transform, character);
+            add_part_collision(collision, part, placement.transform, character, tag);
         }
     }
 }
@@ -569,16 +675,7 @@ fn placement_has_collision_material(
         return false;
     };
 
-    mesh.collision_parts.iter().any(|part| {
-        part.triangles.iter().any(|triangle| {
-            part.materials
-                .get(usize::from(triangle.material))
-                .is_some_and(|material| {
-                    material.portal == 0xffff
-                        && collision_game_material(material.material_id) == material_id
-                })
-        })
-    })
+    mesh.uses_collision_material(material_id)
 }
 
 /// Adds one transformed collision part to the layer selected by its CMSH level.
@@ -587,15 +684,23 @@ fn add_part_collision(
     part: &igix_world::ModelCollisionPart,
     transform: igix_world::SceneTransform,
     character: bool,
+    tag: Option<u32>,
 ) {
     let triangles = placement_part_triangles(part, transform);
 
-    match part.layer {
-        igix_world::ModelCollisionLayer::DefaultWorld if !character => {
+    match (part.layer, tag) {
+        (igix_world::ModelCollisionLayer::DefaultWorld, Some(tag)) if !character => {
+            collision.add_triangles_tagged(triangles, tag);
+        }
+        (igix_world::ModelCollisionLayer::DefaultWorld, Some(_)) => {}
+        (igix_world::ModelCollisionLayer::DefaultWorld, None) if !character => {
             collision.add_triangles(triangles);
         }
-        igix_world::ModelCollisionLayer::DefaultWorld => {}
-        igix_world::ModelCollisionLayer::Player => {
+        (igix_world::ModelCollisionLayer::DefaultWorld, None) => {}
+        (igix_world::ModelCollisionLayer::Player, Some(tag)) => {
+            collision.add_player_triangles_tagged(triangles, tag);
+        }
+        (igix_world::ModelCollisionLayer::Player, None) => {
             collision.add_player_triangles(triangles);
         }
     }
@@ -691,6 +796,7 @@ impl TerrainCollisionSource for StageTerrainCollision {
             normal: direction_vector(hit.normal),
             distance: f64::from(hit.distance),
             material: hit.material,
+            object_tag: None,
         })
     }
 

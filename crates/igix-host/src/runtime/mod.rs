@@ -65,6 +65,7 @@ impl Plugin for ViewerPlugin {
                 crate::status_screen_update::update_status_screen,
                 crate::character_animation::update_character_animations,
                 crate::object_presentation::update_object_model_variants,
+                crate::object_presentation::update_breakable_objects,
                 crate::view_model::update_player_view_model,
                 crate::gameplay_hud::update_gameplay_hud,
                 crate::pause_ui::update_pause_ui,

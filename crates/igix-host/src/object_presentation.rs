@@ -1,7 +1,7 @@
 //! Native object model selection applied to renderer presentation variants.
 
 use bevy::prelude::{Query, Res};
-use igix_render::PresentationVariant;
+use igix_render::{BreakableVisual, PresentationVariant};
 use igix_world::ExplodeMagicObjectState;
 
 use crate::gameplay::ViewerGameplay;
@@ -22,6 +22,32 @@ pub(crate) fn magic_object_model_active(state: &ExplodeMagicObjectState, model_n
     };
 
     selected.eq_ignore_ascii_case(model_name)
+}
+
+/// Reports whether one destructible placement remains intact for rendering.
+#[must_use]
+pub(crate) fn breakable_object_active(broken_tags: &[u32], placement_index: u32) -> bool {
+    !broken_tags.contains(&placement_index)
+}
+
+/// Toggles destructible placement visibility from live gameplay destruction state.
+pub(crate) fn update_breakable_objects(
+    gameplay: Option<Res<ViewerGameplay>>,
+    mut visuals: Query<&mut BreakableVisual>,
+) {
+    let _span = tracing::trace_span!("host_breakable_presentation").entered();
+    let Some(gameplay) = gameplay else {
+        return;
+    };
+    let broken = gameplay.session.broken_world_object_tags();
+
+    for mut visual in &mut visuals {
+        let active = breakable_object_active(&broken, visual.placement_index);
+
+        if visual.active != active {
+            visual.active = active;
+        }
+    }
 }
 
 /// Toggles renderer presentation variants from live mission and world state.
