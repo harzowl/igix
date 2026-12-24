@@ -260,7 +260,7 @@ impl GameplaySession {
                 .cloned()
             && self.fire_player_m203(&weapon)?
         {
-            self.session_runtime.player_combat.set_animation_state(
+            self.session_runtime.player_combat.restart_fire_animation(
                 crate::definitions::PlayerActionAnimation::Variant { index: 1 },
             );
         }

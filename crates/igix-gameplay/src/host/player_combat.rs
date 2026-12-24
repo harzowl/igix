@@ -24,6 +24,25 @@ fn is_knife_weapon(weapon: &WeaponDefinition) -> bool {
         .is_some_and(|task| task.eq_ignore_ascii_case("TASKTYPE_KNIFESTAB"))
 }
 
+/// Current player action animation state and fire-restart counter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FireAnimationState {
+    /// Current recovered player action animation state.
+    state: PlayerActionAnimation,
+
+    /// Counter incremented for each fired shot that restarts its fire animation.
+    serial: u64,
+}
+
+impl Default for FireAnimationState {
+    fn default() -> Self {
+        Self {
+            state: PlayerActionAnimation::Stand,
+            serial: 0,
+        }
+    }
+}
+
 /// One resolved player trigger shot for the firing metadata layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct PlayerShot {
@@ -70,8 +89,8 @@ pub(super) struct PlayerCombat {
     /// In-flight M16A2 M203 projectiles launched by secondary fire.
     m203_projectiles: Vec<PlayerM203Projectile>,
 
-    /// Current recovered player action animation state for the active weapon.
-    animation_state: PlayerActionAnimation,
+    /// Current recovered player action animation state and restart counter.
+    fire_animation: FireAnimationState,
 }
 
 impl PlayerCombat {
@@ -94,7 +113,7 @@ impl PlayerCombat {
             aim_active: false,
             aim_weapon_id: None,
             m203_projectiles: Vec::new(),
-            animation_state: PlayerActionAnimation::Stand,
+            fire_animation: FireAnimationState::default(),
         })
     }
 
@@ -195,12 +214,18 @@ impl PlayerCombat {
 
     /// Returns the current recovered player action animation state.
     pub(super) fn animation_state(&self) -> PlayerActionAnimation {
-        self.animation_state
+        self.fire_animation.state
     }
 
-    /// Sets the current player action animation state.
-    pub(super) fn set_animation_state(&mut self, state: PlayerActionAnimation) {
-        self.animation_state = state;
+    /// Increments the fire animation restart counter.
+    pub(super) fn restart_fire_animation(&mut self, state: PlayerActionAnimation) {
+        self.fire_animation.state = state;
+        self.fire_animation.serial = self.fire_animation.serial.wrapping_add(1);
+    }
+
+    /// Returns the fire animation restart counter.
+    pub(super) fn fire_animation_serial(&self) -> u64 {
+        self.fire_animation.serial
     }
 
     /// Returns the active weapon runtime state.
@@ -235,7 +260,7 @@ impl PlayerCombat {
     ) {
         if self.reload_remaining_ticks > 0 || self.weapon().is_some_and(|runtime| runtime.reloading)
         {
-            self.animation_state = PlayerActionAnimation::Reload;
+            self.fire_animation.state = PlayerActionAnimation::Reload;
 
             return;
         }
@@ -245,8 +270,7 @@ impl PlayerCombat {
                 .active_weapon_id()
                 .and_then(|weapon_id| definitions.weapon_by_id(weapon_id))
                 .is_some_and(is_knife_weapon);
-
-            self.animation_state = if melee {
+            let state = if melee {
                 PlayerActionAnimation::Variant {
                     index: shot.trigger_shot_index.rem_euclid(3) as u8,
                 }
@@ -254,13 +278,24 @@ impl PlayerCombat {
                 PlayerActionAnimation::Fire
             };
 
+            self.restart_fire_animation(state);
+
+            return;
+        }
+
+        if input.fire
+            && matches!(
+                self.fire_animation.state,
+                PlayerActionAnimation::Fire | PlayerActionAnimation::Variant { .. }
+            )
+        {
             return;
         }
 
         let moving = input.forward || input.backward || input.left || input.right;
         let crouched = input.crouch;
 
-        self.animation_state = match (crouched, moving) {
+        self.fire_animation.state = match (crouched, moving) {
             (true, true) => PlayerActionAnimation::CrouchRun,
             (true, false) => PlayerActionAnimation::Crouch,
             (false, true) => PlayerActionAnimation::Run,
@@ -572,6 +607,12 @@ impl GameplaySession {
     #[must_use]
     pub fn player_action_animation(&self) -> PlayerActionAnimation {
         self.session_runtime.player_combat.animation_state()
+    }
+
+    /// Returns the fire animation restart counter for the active weapon.
+    #[must_use]
+    pub fn player_animation_serial(&self) -> u64 {
+        self.session_runtime.player_combat.fire_animation_serial()
     }
 
     /// Resolves loaded primary and upper-body clips for the current player action.

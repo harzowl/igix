@@ -642,6 +642,40 @@ fn loaded_weapon_action_animations_follow_player_state() {
     assert_player_clips(&session, 12, 21);
 }
 
+/// Asserts the active fire animation state and restart counter.
+fn assert_fire_animation_state(session: &GameplaySession, serial: u64) {
+    assert_eq!(session.player_animation_serial(), serial);
+    assert_eq!(
+        session.player_action_animation(),
+        crate::definitions::PlayerActionAnimation::Fire
+    );
+    assert!(!session.player_animation_clips().weapon_clip_loops);
+}
+
+#[test]
+fn firing_restarts_fire_animation_serial_and_holds_while_trigger_stays_down() {
+    let (_temp, mut session) = test_session(&TestWeapon::default(), false, &[], false);
+    let fire = PlayerInput {
+        fire: true,
+        ..PlayerInput::default()
+    };
+
+    assert_eq!(session.player_animation_serial(), 0);
+    step_input(&mut session, fire);
+    assert_fire_animation_state(&session, 1);
+    step_input(&mut session, fire);
+    assert_fire_animation_state(&session, 1);
+
+    step_input(&mut session, PlayerInput::default());
+    assert_eq!(
+        session.player_action_animation(),
+        crate::definitions::PlayerActionAnimation::Stand
+    );
+
+    step_input(&mut session, fire);
+    assert_fire_animation_state(&session, 2);
+}
+
 #[test]
 fn loaded_weapon_alternate_fire_animation_uses_secondary_clip() {
     let (_temp, mut session) = m203_session(&M203Extras::default(), 5);
