@@ -1,6 +1,6 @@
 preset = "rust-workspace"
 submodule_path = "docs/keel"
-synced_ref = "625fc2ba05840918206eb5bd5eda4a060ca22409"
+synced_ref = "90283ae941b72f5a7f15e846aa56779da0b8c641"
 languages = ["rust"]
 managed = []
 repo_owned = [
