@@ -602,7 +602,7 @@ fn advance_view_model_fade(source: &ViewModelVariant, state: &mut ViewModelPlayb
         (state.fade_elapsed_seconds < VIEW_MODEL_TRANSITION_BLEND_SECONDS).then_some(previous);
 }
 
-/// Resolves one clip transition, holding only one-shot actions until they finish.
+/// Resolves one clip transition, holding looping changes until one-shots finish.
 fn resolve_view_model_playback(
     source: &ViewModelVariant,
     request: &ViewModelRequest,
@@ -615,7 +615,13 @@ fn resolve_view_model_playback(
     };
 
     if state.clip_serial != request.clip_serial {
-        if state.clip_id == requested.clip_id || transition_allowed(source, &state) {
+        // Restarting the same clip and advancing to a different one-shot action
+        // clip both take effect immediately; looping requests still wait for the
+        // unfinished one-shot action to finish.
+        if state.clip_id == requested.clip_id
+            || !requested.loops
+            || transition_allowed(source, &state)
+        {
             state = fresh_view_model_playback(&requested, request.clip_serial, None);
         }
     } else if state.clip_id != requested.clip_id && transition_allowed(source, &state) {

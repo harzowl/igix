@@ -784,6 +784,52 @@ fn view_model_movement_stop_crossfades_to_stand_over_six_ticks() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn view_model_fire_serial_advances_to_next_one_shot_action_clip() {
+    let mut app = view_model_test_app();
+    let (weapon_id, first_clip, second_clip) = view_model_variants(&app)
+        .iter()
+        .find_map(|variant| {
+            let source = &variant.source;
+            let stand = source.stand_clip();
+            let clips: Vec<i32> = source
+                .loaded_clip_ids()
+                .into_iter()
+                .filter(|clip| *clip != stand && !source.clip_cyclic(*clip))
+                .collect();
+
+            (clips.len() >= 2).then_some((variant.weapon_id, clips[0], clips[1]))
+        })
+        .expect("view-model weapon with two non-cyclic action clips");
+
+    activate_view_model_clip(
+        &mut app,
+        weapon_id,
+        first_clip,
+        false,
+        Some(Duration::from_secs_f32(0.05)),
+    );
+
+    let entity = view_model_batch_entity(&mut app, weapon_id, |_| true);
+    let first_pose = mesh_positions(&app, entity);
+
+    request_view_model_clip_with_loop(&mut app, weapon_id, second_clip, false, 1);
+    advance_view_model(&mut app, Duration::ZERO);
+
+    let mut reference = view_model_test_app();
+
+    activate_view_model_clip(&mut reference, weapon_id, second_clip, false, None);
+
+    let reference_entity = view_model_batch_entity(&mut reference, weapon_id, |_| true);
+
+    assert_ne!(mesh_positions(&app, entity), first_pose);
+    assert_eq!(
+        mesh_positions(&app, entity),
+        mesh_positions(&reference, reference_entity)
+    );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn view_model_fire_serial_does_not_interrupt_unfinished_action_clip() {
     let mut app = view_model_test_app();
     let request = view_model_action_request(&app);
