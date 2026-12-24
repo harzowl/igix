@@ -222,6 +222,7 @@ impl GameplaySession {
             .session_runtime
             .player_combat
             .advance(&self.session_definitions.definitions, input);
+        let shot_fired = shot.is_some();
         let active_weapon_id = self
             .session_runtime
             .player_combat
@@ -270,7 +271,7 @@ impl GameplaySession {
             );
         }
 
-        self.update_player_fire_loop(input, active_weapon_id);
+        self.update_player_fire_loop(input, active_weapon_id, shot_fired);
         self.update_player_zoom(input, active_weapon_id, secondary_pressed)?;
         self.session_player
             .player
@@ -626,6 +627,7 @@ impl GameplaySession {
         &mut self,
         input: &crate::player::PlayerInput,
         active_weapon_id: Option<i32>,
+        shot_fired: bool,
     ) {
         let (runtime_clip, runtime_burst) = self
             .session_runtime
@@ -640,6 +642,7 @@ impl GameplaySession {
             runtime_clip,
             runtime_burst,
             action_locked,
+            shot_fired,
         );
     }
 
@@ -651,7 +654,7 @@ impl GameplaySession {
         clip: i32,
         burst: i32,
     ) {
-        self.update_fire_loop_state(input, Some(weapon_id), clip, burst, false);
+        self.update_fire_loop_state(input, Some(weapon_id), clip, burst, false, true);
     }
 
     /// Starts, updates or ends the active automatic fire loop sound from explicit ammo state.
@@ -662,6 +665,7 @@ impl GameplaySession {
         runtime_clip: i32,
         runtime_burst: i32,
         action_locked: bool,
+        shot_fired: bool,
     ) {
         let position = self.session_camera.last_camera.position;
         let active_weapon = active_weapon_id
@@ -699,6 +703,7 @@ impl GameplaySession {
         }
 
         if can_loop
+            && shot_fired
             && let Some(weapon) = active_weapon
             && self.state.sound_state.player_fire_loop.is_none()
         {

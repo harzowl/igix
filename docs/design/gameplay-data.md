@@ -413,10 +413,12 @@
 - It starts automatically on empty trigger or explicit request.
 - Switching is blocked until reserve-fill timer and full HumanView reload clip finish.
 - Host installs reload clip duration so lock persists after magazine refill.
+- Retry and mission advance keep host-installed reload and action clip durations.
 - Pending switch requests process only after reload state 10 exits.
 - Switch input during reload queues and applies on the following control tick.
 - Automatic fire loop stays gated by reload/switch action lock.
 - Holding fire after refill does not start a loop or alternate fire until reload finishes.
+- Automatic fire loop sound starts only on a shot that is actually fired.
 - Cycling next/previous skips unowned and non-selectable empty weapons.
 - Nine loaded category groups select owned weapons with per-category cursors.
 - Cursors reset when selected group changes.

@@ -84,8 +84,10 @@ impl GameplaySession {
             .mission(&next_path)
             .build()
             .map_err(|error| GameplayError::from_mission(&error))?;
-        let player_combat =
+        let mut player_combat =
             PlayerCombat::from_definitions(&self.session_definitions.definitions, &mission)?;
+        player_combat.copy_clip_durations_from(&self.session_runtime.player_combat_template);
+
         let pickups =
             pickups::PickupState::build_all(&mission, &self.session_definitions.definitions)?;
         let stationary_guns = super::stationary_gun::StationaryGunSite::build_all(

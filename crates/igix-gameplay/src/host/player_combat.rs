@@ -368,6 +368,17 @@ impl PlayerCombat {
             .collect();
     }
 
+    /// Copies host-installed reload and action clip durations for retry or mission changes.
+    pub(super) fn copy_clip_durations_from(&mut self, source: &Self) {
+        self.reload
+            .clip_duration_ticks
+            .clone_from(&source.reload.clip_duration_ticks);
+        self.action_animation
+            .knife
+            .clip_duration_ticks
+            .clone_from(&source.action_animation.knife.clip_duration_ticks);
+    }
+
     /// Installs loaded knife `FireAnim1..3` clip durations in seconds keyed by weapon id.
     pub(super) fn set_action_clip_durations(
         &mut self,
@@ -1081,6 +1092,9 @@ impl GameplaySession {
     pub fn set_weapon_reload_clip_durations(&mut self, durations: BTreeMap<i32, f32>) {
         self.session_runtime
             .player_combat
+            .set_reload_clip_durations(durations.clone());
+        self.session_runtime
+            .player_combat_template
             .set_reload_clip_durations(durations);
     }
 

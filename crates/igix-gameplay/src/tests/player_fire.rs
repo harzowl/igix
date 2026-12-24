@@ -815,19 +815,15 @@ fn automatic_weapon_loops_fire_sound_and_plays_loop_end_on_release() {
     assert!(!exhausted[0].spatial.looping);
 }
 
-#[test]
-fn automatic_fire_loop_stays_silent_until_reload_animation_ends() {
-    let (_temp, mut session) = automatic_loop_session();
+/// Verifies reload blocks firing and fire-loop sound until the idle transition.
+fn assert_reload_lock_waits_for_idle(session: &mut GameplaySession) {
+    let _ = fire_once(session);
 
-    install_reload_fixture(&mut session, 3.0);
-
-    let _ = fire_once(&mut session);
-
-    release_trigger(&mut session);
+    release_trigger(session);
 
     let _ = session.drain_transient_sound_requests();
     step_input(
-        &mut session,
+        session,
         PlayerInput {
             reload: true,
             ..PlayerInput::default()
@@ -835,22 +831,52 @@ fn automatic_fire_loop_stays_silent_until_reload_animation_ends() {
     );
 
     for _ in 0..60 {
-        step_fire(&mut session);
+        step_fire(session);
     }
 
-    assert!(session.sound_playback_requests().is_empty());
     assert_eq!(session.player_weapon().expect("weapon").clip, 17);
+    assert_reload_animation(session);
+    assert!(session.sound_playback_requests().is_empty());
 
     for _ in 0..29 {
-        step_fire(&mut session);
+        step_fire(session);
     }
 
+    step_fire(session);
+    assert_eq!(
+        session.player_action_animation(),
+        crate::definitions::PlayerActionAnimation::Stand
+    );
+    assert_eq!(session.player_weapon().expect("weapon").clip, 17);
     assert!(session.sound_playback_requests().is_empty());
-    step_fire(&mut session);
+
+    step_fire(session);
+
+    assert_eq!(session.player_weapon().expect("weapon").clip, 16);
 
     let requests = session.sound_playback_requests();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].sample_key, "FIRE_LOOP");
+}
+
+#[test]
+fn automatic_fire_loop_stays_silent_until_reload_animation_ends() {
+    let (_temp, mut session) = automatic_loop_session();
+
+    install_reload_fixture(&mut session, 3.0);
+    assert_reload_lock_waits_for_idle(&mut session);
+}
+
+#[test]
+fn retry_preserves_reload_animation_lock_and_fire_sound_timing() {
+    let (_temp, mut session) = automatic_loop_session();
+    let weapon_id = session.player_weapon().expect("weapon").weapon_id;
+    let ammo_id = session.definitions().ammo[0].ammo_id;
+
+    session.set_weapon_reload_clip_durations(std::collections::BTreeMap::from([(weapon_id, 3.0)]));
+    session.retry();
+    session.add_player_ammo(ammo_id, 5);
+    assert_reload_lock_waits_for_idle(&mut session);
 }
 
 #[test]
