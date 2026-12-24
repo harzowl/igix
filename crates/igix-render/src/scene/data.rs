@@ -32,6 +32,9 @@ pub struct HudSpriteImages {
     /// Orange striped human figure fill cropped vertically by health fraction.
     pub fill: Image,
 
+    /// Centered weapon sight crosshair sprite when loaded.
+    pub crosshair: Option<Image>,
+
     /// Decoded status-message icon sprites.
     pub icons: Vec<HudIconImage>,
 }

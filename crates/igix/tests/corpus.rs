@@ -96,6 +96,14 @@ fn assert_level1_render_assets(world: &WorldScene, render_scene: &RenderSceneDat
     assert_eq!(hud_sprites.fill.texture_descriptor.size.width, 23);
     assert_eq!(hud_sprites.fill.texture_descriptor.size.height, 70);
 
+    let crosshair = hud_sprites
+        .crosshair
+        .as_ref()
+        .expect("decoded crosshair sprite");
+
+    assert!(crosshair.texture_descriptor.size.width > 0);
+    assert!(crosshair.texture_descriptor.size.height > 0);
+
     let cursor_image = render_scene
         .cursor_image()
         .expect("decoded retail pointer image");

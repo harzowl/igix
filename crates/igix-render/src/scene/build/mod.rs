@@ -111,6 +111,12 @@ fn build_hud_sprites(world: &WorldScene) -> Option<HudSpriteImages> {
     Some(HudSpriteImages {
         background: texture_to_image(background),
         fill: texture_to_image(fill),
+        crosshair: world
+            .presentation
+            .hud
+            .weapon_crosshair
+            .as_ref()
+            .map(texture_to_image),
         icons,
     })
 }

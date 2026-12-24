@@ -23,6 +23,9 @@ const POWERBAR_BACKGROUND_SPRITE: &str = "powerbarbackground.spr";
 /// Sprite file holding the orange striped health silhouette fill.
 const POWERBAR_SPRITE: &str = "powerbar.spr";
 
+/// Sprite file holding the centered weapon sight crosshair.
+const CROSSHAIR_SPRITE: &str = "cross.spr";
+
 /// Sprite file holding the crossed-out handicam battery indicator.
 const HANDICAM_BATTERY_SPRITE: &str = "battery.spr";
 
@@ -55,6 +58,9 @@ pub struct HudScene {
 
     /// Orange striped human figure cropped from the bottom by current health.
     pub powerbar: Option<SceneTexture>,
+
+    /// Centered crosshair sprite shown for weapons with crosshair sight mode.
+    pub weapon_crosshair: Option<SceneTexture>,
 
     /// Decoded status-message icon sprites keyed by sprite file name.
     pub status_sprites: Vec<SceneTexture>,
@@ -103,6 +109,7 @@ impl HudScene {
             scene.powerbar_background =
                 SceneTexture::from_sprite(&archive, POWERBAR_BACKGROUND_SPRITE);
             scene.powerbar = SceneTexture::from_sprite(&archive, POWERBAR_SPRITE);
+            scene.weapon_crosshair = SceneTexture::from_sprite(&archive, CROSSHAIR_SPRITE);
         }
 
         if let Ok(bytes) = root.read_relative(SPRITES_RESOURCE_PATH)
