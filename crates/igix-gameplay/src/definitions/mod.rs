@@ -52,7 +52,7 @@ pub use subtitle::{MovieSubtitleCatalog, MovieSubtitleFont, MovieSubtitleText};
 pub use types::{ColorBytes, TaskTypeRef};
 pub use weapon_model::{
     AmmoDisplayType, PlayerActionAnimation, PlayerAnimationClips, SightDisplayType,
-    WeaponAnimations, WeaponDefinition, WeaponExtra,
+    WeaponAnimations, WeaponDefinition, WeaponExtra, WeaponFireClipDurations,
 };
 
 use ammo::AmmoDefinitionBindings;

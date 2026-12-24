@@ -14,6 +14,19 @@ const HUMANAI_DETECTIONEVENT_GUNSHOT_RANGE_RAW: i32 = 0x1e000;
 /// Engine script constant for silenced gunshot detection range (1 m).
 const HUMANAI_DETECTIONEVENT_GUNSHOT_SILENCED_RANGE_RAW: i32 = 0x1000;
 
+/// Loaded knife fire-action clip durations in seconds for variants 1 through 3.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WeaponFireClipDurations {
+    /// `FireAnim1` loaded HumanView clip duration in seconds.
+    pub primary: f32,
+
+    /// `FireAnim2` loaded HumanView clip duration in seconds.
+    pub secondary: f32,
+
+    /// `FireAnim3` loaded HumanView clip duration in seconds.
+    pub tertiary: f32,
+}
+
 /// Primary, secondary and tertiary weapon fire animation clip ids.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WeaponAnimationsFire {

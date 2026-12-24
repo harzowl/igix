@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use igix_mission::MissionData;
 
-use crate::definitions::{GameplayDefinitions, PlayerActionAnimation, WeaponDefinition};
+use crate::definitions::{
+    GameplayDefinitions, PlayerActionAnimation, WeaponDefinition, WeaponFireClipDurations,
+};
 use crate::error::GameplayError;
 use crate::player::{PlayerInput, ViewModelRotation, WeaponHud};
 use crate::systems::{Inventory, WeaponRuntime};
@@ -121,6 +123,15 @@ fn step_aim_value(current: f32, target: f32, step: f32) -> f32 {
     }
 }
 
+/// Converts one loaded clip duration in seconds to ceiling 30 Hz ticks.
+fn clip_ticks(seconds: f32) -> i32 {
+    if seconds.is_finite() && seconds > 0.0 {
+        (f64::from(seconds) * 30.0).ceil().max(1.0) as i32
+    } else {
+        0
+    }
+}
+
 /// Active reload timers, queued switch and authored clip durations.
 #[derive(Debug, Clone, Default)]
 struct ReloadState {
@@ -159,6 +170,109 @@ struct PlayerAimState {
     weapon_id: Option<i32>,
 }
 
+/// Loaded knife `FireAnim1..3` clip durations converted to 30 Hz ticks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct KnifeClipTicks {
+    /// `FireAnim1` duration in 30 Hz ticks.
+    primary: i32,
+
+    /// `FireAnim2` duration in 30 Hz ticks.
+    secondary: i32,
+
+    /// `FireAnim3` duration in 30 Hz ticks.
+    tertiary: i32,
+}
+
+impl KnifeClipTicks {
+    /// Resolves one variant's duration in 30 Hz ticks.
+    fn for_variant(self, variant: u8) -> i32 {
+        match variant {
+            0 => self.primary,
+            1 => self.secondary,
+            _ => self.tertiary,
+        }
+    }
+}
+
+/// Knife burst action-variant cycle and loaded `FireAnim1..3` clip clocks.
+#[derive(Debug, Clone, Default)]
+struct KnifeActionState {
+    /// Next zero-based action variant to use in the active burst cycle.
+    next_variant: u8,
+
+    /// Currently playing action variant, or `None` when no swing is active.
+    active_variant: Option<u8>,
+
+    /// Remaining 30 Hz ticks in the currently playing action clip.
+    animation_remaining_ticks: i32,
+
+    /// Loaded `FireAnim1..3` durations in 30 Hz ticks keyed by weapon id.
+    clip_duration_ticks: BTreeMap<i32, KnifeClipTicks>,
+
+    /// Active weapon id owning the accumulated burst counters.
+    weapon_id: Option<i32>,
+}
+
+impl KnifeActionState {
+    /// Synchronizes the active weapon and advances the current swing completion clock.
+    fn advance(&mut self, active_weapon_id: Option<i32>) {
+        if self.weapon_id != active_weapon_id {
+            self.weapon_id = active_weapon_id;
+            self.reset_cycle();
+        }
+
+        let Some(_) = self.active_variant else {
+            return;
+        };
+
+        if self.animation_remaining_ticks > 0 {
+            self.animation_remaining_ticks -= 1;
+
+            if self.animation_remaining_ticks > 0 {
+                return;
+            }
+        }
+
+        self.reset_cycle();
+    }
+
+    /// Clears the active swing and resets the burst cycle to variant zero.
+    fn reset_cycle(&mut self) {
+        self.next_variant = 0;
+        self.active_variant = None;
+        self.animation_remaining_ticks = 0;
+    }
+
+    /// Reports whether the recovered burst state may request another stab.
+    fn can_request(&self) -> bool {
+        self.active_variant.is_none() || self.next_variant < 3
+    }
+
+    /// Selects the current variant for one fired stab and starts its clip clock.
+    fn record_shot(&mut self, weapon_id: i32) -> u8 {
+        let variant = self.next_variant.min(2);
+
+        self.next_variant = variant.saturating_add(1).min(3);
+        self.active_variant = Some(variant);
+        self.animation_remaining_ticks = self
+            .clip_duration_ticks
+            .get(&weapon_id)
+            .map_or(0, |durations| durations.for_variant(variant));
+
+        variant
+    }
+}
+
+/// Player firing and knife burst action animation state.
+#[derive(Debug, Clone, Default)]
+struct ActionAnimationState {
+    /// Current recovered player action animation state and restart counter.
+    fire: FireAnimationState,
+
+    /// Knife action-variant burst cycle and clip clocks.
+    knife: KnifeActionState,
+}
+
 /// One resolved player trigger shot for the firing metadata layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct PlayerShot {
@@ -167,6 +281,9 @@ pub(super) struct PlayerShot {
 
     /// Zero-based shot index since the current trigger sequence began.
     pub(super) trigger_shot_index: i32,
+
+    /// Selected zero-based knife action variant when this shot is a knife stab.
+    pub(super) knife_variant: Option<u8>,
 }
 
 /// Player weapon runtimes, owned loadout, reserve inventory and selection cursors.
@@ -205,8 +322,8 @@ pub(super) struct PlayerCombat {
     /// In-flight M16A2 M203 projectiles launched by secondary fire.
     m203_projectiles: Vec<PlayerM203Projectile>,
 
-    /// Current recovered player action animation state and restart counter.
-    fire_animation: FireAnimationState,
+    /// Current recovered player action animation state, serial and knife burst cycle.
+    action_animation: ActionAnimationState,
 }
 
 impl PlayerCombat {
@@ -229,7 +346,7 @@ impl PlayerCombat {
             alternate_fire_held: false,
             aim: PlayerAimState::default(),
             m203_projectiles: Vec::new(),
-            fire_animation: FireAnimationState::default(),
+            action_animation: ActionAnimationState::default(),
         })
     }
 
@@ -247,6 +364,26 @@ impl PlayerCombat {
                 let ticks = (f64::from(seconds) * 30.0).ceil().max(1.0) as i32;
 
                 (weapon_id, ticks)
+            })
+            .collect();
+    }
+
+    /// Installs loaded knife `FireAnim1..3` clip durations in seconds keyed by weapon id.
+    pub(super) fn set_action_clip_durations(
+        &mut self,
+        durations: BTreeMap<i32, WeaponFireClipDurations>,
+    ) {
+        self.action_animation.knife.clip_duration_ticks = durations
+            .into_iter()
+            .map(|(weapon_id, durations)| {
+                (
+                    weapon_id,
+                    KnifeClipTicks {
+                        primary: clip_ticks(durations.primary),
+                        secondary: clip_ticks(durations.secondary),
+                        tertiary: clip_ticks(durations.tertiary),
+                    },
+                )
             })
             .collect();
     }
@@ -343,24 +480,24 @@ impl PlayerCombat {
 
     /// Returns the current recovered player action animation state.
     pub(super) fn animation_state(&self) -> PlayerActionAnimation {
-        self.fire_animation.state
+        self.action_animation.fire.state
     }
 
     /// Increments the fire animation restart counter and restarts the muzzle flash.
     pub(super) fn restart_fire_animation(&mut self, state: PlayerActionAnimation) {
-        self.fire_animation.state = state;
-        self.fire_animation.serial = self.fire_animation.serial.wrapping_add(1);
-        self.fire_animation.muzzle_flash_ticks = MUZZLE_FLASH_TICKS;
+        self.action_animation.fire.state = state;
+        self.action_animation.fire.serial = self.action_animation.fire.serial.wrapping_add(1);
+        self.action_animation.fire.muzzle_flash_ticks = MUZZLE_FLASH_TICKS;
     }
 
     /// Returns the fire animation restart counter.
     pub(super) fn fire_animation_serial(&self) -> u64 {
-        self.fire_animation.serial
+        self.action_animation.fire.serial
     }
 
     /// Reports whether the recovered muzzle flash is visible this tick.
     pub(super) fn muzzle_flash_visible(&self) -> bool {
-        self.fire_animation.muzzle_flash_ticks > 0
+        self.action_animation.fire.muzzle_flash_ticks > 0
     }
 
     /// Returns the active weapon runtime state.
@@ -386,46 +523,41 @@ impl PlayerCombat {
         definitions: &GameplayDefinitions,
         input: &PlayerInput,
     ) -> Option<PlayerShot> {
-        self.fire_animation.muzzle_flash_ticks =
-            self.fire_animation.muzzle_flash_ticks.saturating_sub(1);
+        self.action_animation.fire.muzzle_flash_ticks = self
+            .action_animation
+            .fire
+            .muzzle_flash_ticks
+            .saturating_sub(1);
+
+        let active_weapon_id = self.active_weapon_id();
+
+        self.action_animation.knife.advance(active_weapon_id);
 
         let shot = self.advance_weapon(definitions, input);
 
-        self.update_animation_state(definitions, input, shot);
+        self.update_animation_state(input, shot);
 
         shot
     }
 
     /// Updates the recovered action animation state from the tick result.
-    fn update_animation_state(
-        &mut self,
-        definitions: &GameplayDefinitions,
-        input: &PlayerInput,
-        shot: Option<PlayerShot>,
-    ) {
+    fn update_animation_state(&mut self, input: &PlayerInput, shot: Option<PlayerShot>) {
         if self.weapon_switch.active() {
-            self.fire_animation.state = PlayerActionAnimation::Stand;
+            self.action_animation.fire.state = PlayerActionAnimation::Stand;
 
             return;
         }
 
         if self.reload.timers_active() || self.weapon().is_some_and(|runtime| runtime.reloading) {
-            self.fire_animation.state = PlayerActionAnimation::Reload;
+            self.action_animation.fire.state = PlayerActionAnimation::Reload;
 
             return;
         }
 
         if let Some(shot) = shot {
-            let melee = self
-                .active_weapon_id()
-                .and_then(|weapon_id| definitions.weapon_by_id(weapon_id))
-                .is_some_and(is_knife_weapon);
-            let state = if melee {
-                PlayerActionAnimation::Variant {
-                    index: shot.trigger_shot_index.rem_euclid(3) as u8,
-                }
-            } else {
-                PlayerActionAnimation::Fire
+            let state = match shot.knife_variant {
+                Some(index) => PlayerActionAnimation::Variant { index },
+                None => PlayerActionAnimation::Fire,
             };
 
             self.restart_fire_animation(state);
@@ -435,7 +567,7 @@ impl PlayerCombat {
 
         if input.fire
             && matches!(
-                self.fire_animation.state,
+                self.action_animation.fire.state,
                 PlayerActionAnimation::Fire | PlayerActionAnimation::Variant { .. }
             )
         {
@@ -445,7 +577,7 @@ impl PlayerCombat {
         let moving = input.forward || input.backward || input.left || input.right;
         let crouched = input.crouch;
 
-        self.fire_animation.state = match (crouched, moving) {
+        self.action_animation.fire.state = match (crouched, moving) {
             (true, true) => PlayerActionAnimation::CrouchRun,
             (true, false) => PlayerActionAnimation::Crouch,
             (false, true) => PlayerActionAnimation::Run,
@@ -516,22 +648,34 @@ impl PlayerCombat {
             return None;
         }
 
-        let supported = self
-            .weapon()
-            .and_then(|runtime| definitions.weapon_by_id(runtime.weapon_id))
-            .is_some_and(weapon_fire_supported);
+        let index = self.active_index?;
+        let weapon_id = self.weapons.get(index)?.weapon_id;
+        let weapon = definitions.weapon_by_id(weapon_id)?;
 
-        if !supported {
+        if !weapon_fire_supported(weapon) {
             return None;
         }
 
-        let index = self.active_index?;
+        let knife = is_knife_weapon(weapon);
+        let knife_ready = !knife || self.action_animation.knife.can_request();
+
+        if knife
+            && knife_ready
+            && let Some(runtime) = self.weapons.get_mut(index)
+        {
+            // The recovered knife burst state requests another stab while fire is
+            // held and the active variant cycle has not reached variant three.
+            runtime.burst = runtime.burst.max(1);
+        }
+
         let runtime = self.weapons.get_mut(index)?;
 
-        if runtime.tick(input.fire, false) {
+        if runtime.tick(input.fire && knife_ready, false) {
+            let knife_variant = knife.then(|| self.action_animation.knife.record_shot(weapon_id));
             let shot = PlayerShot {
                 weapon_id: runtime.weapon_id,
                 trigger_shot_index: self.trigger_shots,
+                knife_variant,
             };
 
             self.trigger_shots = self.trigger_shots.saturating_add(1);
@@ -938,6 +1082,22 @@ impl GameplaySession {
         self.session_runtime
             .player_combat
             .set_reload_clip_durations(durations);
+    }
+
+    /// Installs loaded knife `FireAnim1..3` durations in seconds keyed by weapon id.
+    ///
+    /// Hosts supply the authored HumanView fire clip lengths so the recovered
+    /// knife burst cycle resets only after the active swing clip finishes.
+    pub fn set_weapon_action_clip_durations(
+        &mut self,
+        durations: BTreeMap<i32, WeaponFireClipDurations>,
+    ) {
+        self.session_runtime
+            .player_combat
+            .set_action_clip_durations(durations.clone());
+        self.session_runtime
+            .player_combat_template
+            .set_action_clip_durations(durations);
     }
 
     /// Reports whether the player's muzzle flash is visible this tick.
