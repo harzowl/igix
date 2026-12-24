@@ -73,6 +73,9 @@ pub struct ViewModelWeapon {
     /// Whether the requested action clip repeats instead of holding at its end.
     pub clip_loops: bool,
 
+    /// Fire animation restart counter; increments once per shot.
+    pub clip_serial: u64,
+
     /// Additional world-vertical view-model offset in metres from gameplay.
     ///
     /// The recovered landing reaction dips the camera and adds `0.075` share
@@ -120,6 +123,9 @@ pub(crate) struct ViewModelRequest {
 
     /// Whether the requested action clip repeats instead of holding at its end.
     pub clip_loops: bool,
+
+    /// Fire animation restart counter; increments once per shot.
+    pub clip_serial: u64,
 }
 
 /// Active clip and elapsed local playback time for one view-model weapon.
@@ -133,6 +139,9 @@ pub(crate) struct ViewModelPlayback {
 
     /// Whether the active clip repeats instead of holding at its end.
     loops: bool,
+
+    /// Fire animation restart counter last applied to this playback.
+    clip_serial: u64,
 }
 
 /// Selectable model variant entity toggled by gameplay object state.
@@ -397,6 +406,7 @@ fn requested_view_model_clips(batches: &Query<ViewModelBatchQuery>) -> Vec<ViewM
                 active: batch.weapon.active,
                 clip_id: batch.weapon.clip_id,
                 clip_loops: batch.weapon.clip_loops,
+                clip_serial: batch.weapon.clip_serial,
             });
     }
 
@@ -416,14 +426,23 @@ fn resolve_view_model_playback(
             clip_id: requested.clip_id,
             time_seconds: 0.0,
             loops: requested.loops,
+            clip_serial: request.clip_serial,
         };
     };
 
-    if state.clip_id != requested.clip_id && transition_allowed(source, &state) {
+    if state.clip_serial != request.clip_serial {
         state = ViewModelPlayback {
             clip_id: requested.clip_id,
             time_seconds: 0.0,
             loops: requested.loops,
+            clip_serial: request.clip_serial,
+        };
+    } else if state.clip_id != requested.clip_id && transition_allowed(source, &state) {
+        state = ViewModelPlayback {
+            clip_id: requested.clip_id,
+            time_seconds: 0.0,
+            loops: requested.loops,
+            clip_serial: state.clip_serial,
         };
     }
 

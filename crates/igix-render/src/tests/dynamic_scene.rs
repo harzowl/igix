@@ -414,6 +414,7 @@ fn request_view_model_clip_with_loop(
     weapon_id: i32,
     clip_id: i32,
     clip_loops: bool,
+    clip_serial: u64,
 ) {
     let world = app.world_mut();
     let mut weapons = world.query::<&mut ViewModelWeapon>();
@@ -422,6 +423,7 @@ fn request_view_model_clip_with_loop(
         if weapon.weapon_id == weapon_id {
             weapon.clip_id = Some(clip_id);
             weapon.clip_loops = clip_loops;
+            weapon.clip_serial = clip_serial;
         }
     }
 }
@@ -447,7 +449,7 @@ fn assert_view_model_clip_changes_pose(
     let entity = view_model_batch_entity(app, weapon_id);
     let before = mesh_positions(app, entity);
 
-    request_view_model_clip_with_loop(app, weapon_id, clip_id, clip_loops);
+    request_view_model_clip_with_loop(app, weapon_id, clip_id, clip_loops, 0);
 
     if let Some(duration) = advance {
         app.world_mut().resource_mut::<Time>().advance_by(duration);
@@ -475,6 +477,41 @@ fn view_model_animation_samples_loaded_clip_on_requested_weapon() {
         false,
         Some(Duration::from_secs_f32(0.3)),
     );
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn view_model_fire_serial_restarts_same_clip_at_keyframe_zero() {
+    let mut app = view_model_test_app();
+    let request = view_model_action_request(&app);
+    let entity = view_model_batch_entity(&mut app, request.weapon_id);
+
+    request_view_model_clip_with_loop(&mut app, request.weapon_id, request.clip_id, false, 1);
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::ZERO);
+    app.update();
+
+    let start = mesh_positions(&app, entity);
+
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_secs_f32(0.15));
+    app.update();
+
+    let later = mesh_positions(&app, entity);
+
+    assert_ne!(start, later);
+
+    request_view_model_clip_with_loop(&mut app, request.weapon_id, request.clip_id, false, 2);
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::ZERO);
+    app.update();
+
+    let restarted = mesh_positions(&app, entity);
+
+    assert_eq!(start, restarted);
 }
 
 #[test]

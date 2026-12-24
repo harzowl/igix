@@ -50,6 +50,7 @@ impl SpawnContext<'_, '_> {
                         active: variant.active_initially,
                         clip_id: None,
                         clip_loops: false,
+                        clip_serial: 0,
                         vertical_offset_metres: 0.0,
                     },
                     crate::systems::ViewModelBatchLink {
