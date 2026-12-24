@@ -92,12 +92,19 @@ fn material_impact_flags_gate_dust_and_secondary_explosion() {
     material.game_material.primary_impact.flag_b = false;
 
     let quiet = material.impact_effect(false, 0);
+    let incoming = WorldVector::vertical(-1.0);
 
     assert!(!quiet.dust_enabled);
     assert!(!quiet.secondary_explosion_enabled);
-    effects.spawn_material_impact(WorldVector::ZERO, WorldVector::vertical(1.0), &quiet);
+    effects.spawn_material_impact(
+        WorldVector::ZERO,
+        WorldVector::vertical(1.0),
+        incoming,
+        &quiet,
+    );
     assert!(effects.particles.is_empty());
     assert!(effects.explosions.is_empty());
+    assert!(effects.fragments.is_empty());
 
     material.game_material.primary_impact.flag_a = true;
     material.game_material.primary_impact.flag_b = true;
@@ -106,17 +113,45 @@ fn material_impact_flags_gate_dust_and_secondary_explosion() {
 
     assert!(active.dust_enabled);
     assert!(active.secondary_explosion_enabled);
+    spawn_material_impact_bursts(&mut effects, &active, incoming);
+    assert_gated_impact_bursts(&effects);
+}
 
+/// Spawns one repeated material impact burst for gating coverage.
+fn spawn_material_impact_bursts(
+    effects: &mut EffectRuntime,
+    effect: &crate::definitions::MaterialImpactEffect,
+    incoming: WorldVector,
+) {
     for _ in 0..16 {
-        effects.spawn_material_impact(WorldVector::ZERO, WorldVector::vertical(1.0), &active);
+        effects.spawn_material_impact(
+            WorldVector::ZERO,
+            WorldVector::vertical(1.0),
+            incoming,
+            effect,
+        );
     }
+}
 
+/// Asserts the enabled impact burst fields and recovered gated effects.
+fn assert_gated_impact_bursts(effects: &EffectRuntime) {
     assert_eq!(effects.explosions.len(), 16);
     assert!(
         effects
             .explosions
             .iter()
             .all(|burst| (2..=4).contains(&burst.fragments) && burst.fireballs == 0)
+    );
+    assert!(
+        (32..=64).contains(&effects.fragments.len()),
+        "{}",
+        effects.fragments.len()
+    );
+    assert!(
+        effects
+            .fragments
+            .iter()
+            .all(impact_fragment_matches_recovered)
     );
     assert!(!effects.particles.is_empty());
     assert!(
@@ -125,6 +160,58 @@ fn material_impact_flags_gate_dust_and_secondary_explosion() {
             .iter()
             .all(impact_dust_particle_matches_recovered)
     );
+}
+
+/// Checks one material impact fragment's recovered model and motion fields.
+fn impact_fragment_matches_recovered(fragment: &ImpactFragment) -> bool {
+    fragment.model_name == "1012_01_1"
+        && (fragment.scale - 0.1).abs() < 1e-6
+        && fragment.remaining_ticks == 45
+        && fragment.velocity.y > 0.0
+        && fragment.velocity.length() >= 2.4
+        && fragment.velocity.length() <= 5.0
+}
+
+#[test]
+fn impact_fragments_follow_recovered_ballistics_and_expire() {
+    let mut effects = EffectRuntime::new();
+    let mut material = sample_material(11, "Concrete", 5.0, 25.0, 0.0);
+
+    material.game_material.primary_impact.flag_b = true;
+
+    let impact = material.impact_effect(false, 0);
+
+    effects.spawn_material_impact(
+        WorldVector::new(1.0, 2.0, 3.0),
+        WorldVector::vertical(1.0),
+        WorldVector::vertical(-1.0),
+        &impact,
+    );
+
+    let initial = effects.fragments.first().cloned().expect("impact fragment");
+    let descriptors = effects.fragment_model_descriptors();
+
+    assert_eq!(descriptors.len(), effects.fragments.len());
+    assert_eq!(descriptors[0].model_name, "1012_01_1");
+    assert!((descriptors[0].scale - 0.1).abs() < 1e-6);
+    assert_eq!(initial.remaining_ticks, 45);
+    assert!(initial.velocity.y > 0.0);
+
+    effects.step();
+
+    let moved = &effects.fragments[0];
+
+    assert_eq!(moved.remaining_ticks, 44);
+    assert!(moved.position.y > initial.position.y);
+    assert!(moved.velocity.y < initial.velocity.y);
+    assert_ne!(moved.orientation, initial.orientation);
+
+    for _ in 0..44 {
+        effects.step();
+    }
+
+    assert!(effects.fragments.is_empty());
+    assert!(effects.fragment_model_descriptors().is_empty());
 }
 
 /// Checks one concrete impact dust particle's recovered timing and tint.

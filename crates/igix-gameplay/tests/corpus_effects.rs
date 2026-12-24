@@ -41,8 +41,11 @@ fn assert_material_payload(definitions: &GameplayDefinitions) {
             .camera_pass_through()
     );
 
-    let primary = concrete.impact_effect(false, 0);
+    let primary = concrete.surface_impact_effect(false, 0);
 
+    assert_eq!(primary.decal_texture, "bullethole_concrete.tex");
+    assert_eq!(primary.secondary_texture, "dent_concrete.tex");
+    assert_eq!(primary.effect_resource, "1012_01_1");
     assert!(primary.dust_enabled);
     assert!(primary.secondary_explosion_enabled);
 

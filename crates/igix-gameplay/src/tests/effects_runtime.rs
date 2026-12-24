@@ -7,7 +7,7 @@ use crate::definitions::{
 use crate::player::{CollisionTriangle, CollisionWorld, WorldVector};
 use crate::systems::{
     ActorTarget, Combatant, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst,
-    ExplosionConfig, HitOutcome, SmokeConfig, SmokeFadeMode,
+    ExplosionConfig, HitOutcome, ImpactFragment, SmokeConfig, SmokeFadeMode,
 };
 
 use super::systems::sample_weapon;
@@ -148,6 +148,7 @@ fn spawn_wood_impact(effects: &mut EffectRuntime) {
     effects.spawn_material_impact(
         WorldVector::new(2.0, 1.0, -3.0),
         WorldVector::vertical(1.0),
+        WorldVector::vertical(-1.0),
         &impact,
     );
 }
@@ -367,7 +368,7 @@ fn effects_smoke_respects_capacity_and_movement() {
     spawn_wood_impact(&mut effects);
 
     assert_eq!(effects.decals.len(), 1);
-    assert_eq!(effects.decals[0].texture, "hole.tex");
+    assert_eq!(effects.decals[0].texture, "dent.tex");
     assert_eq!(effects.decals[0].scale, 0.05);
 }
 
@@ -387,7 +388,7 @@ fn effects_material_impact_publishes_authored_decal_descriptor() {
                 scale,
                 alpha,
                 ..
-            } if texture == "hole.tex"
+            } if texture == "dent.tex"
                 && (*scale - 0.05).abs() < 1e-6
                 && *alpha == 1.0
         )
