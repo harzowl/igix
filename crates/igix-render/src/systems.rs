@@ -150,6 +150,25 @@ pub(crate) struct ViewModelRequest {
     pub clip_serial: u64,
 }
 
+/// Recovered player action-state crossfade duration (`PrepareBoneRigTrack` blend 0.2).
+///
+/// The engine bone blend descriptor advances by one 30 Hz tick per update, so a
+/// 0.2 s blend spans six updates from the outgoing clip to the incoming clip.
+const VIEW_MODEL_TRANSITION_BLEND_SECONDS: f32 = 0.2;
+
+/// Outgoing clip layer fading out during one view-model clip transition.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ViewModelFadeLayer {
+    /// Outgoing authored clip id.
+    clip_id: i32,
+
+    /// Outgoing clip-local time in seconds advanced during the fade.
+    time_seconds: f32,
+
+    /// Whether the outgoing clip repeats instead of holding at its end.
+    loops: bool,
+}
+
 /// Active clip and elapsed local playback time for one view-model weapon.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ViewModelPlayback {
@@ -164,6 +183,12 @@ pub(crate) struct ViewModelPlayback {
 
     /// Fire animation restart counter last applied to this playback.
     clip_serial: u64,
+
+    /// Outgoing locomotion clip blended out after a transition.
+    previous: Option<ViewModelFadeLayer>,
+
+    /// Elapsed time in seconds since the outgoing clip blend began.
+    fade_elapsed_seconds: f32,
 }
 
 /// Selectable model variant entity toggled by gameplay object state.
@@ -476,6 +501,55 @@ fn requested_view_model_clips(batches: &Query<ViewModelBatchQuery>) -> Vec<ViewM
     seen.into_values().collect()
 }
 
+/// Builds a fresh playback state starting at keyframe zero.
+fn fresh_view_model_playback(
+    requested: &RequestedClip,
+    clip_serial: u64,
+    previous: Option<ViewModelFadeLayer>,
+) -> ViewModelPlayback {
+    ViewModelPlayback {
+        clip_id: requested.clip_id,
+        time_seconds: 0.0,
+        loops: requested.loops,
+        clip_serial,
+        previous,
+        fade_elapsed_seconds: 0.0,
+    }
+}
+
+/// Builds a transition playback state, crossfading when both clips loop.
+fn transition_view_model_playback(
+    current: &ViewModelPlayback,
+    requested: &RequestedClip,
+) -> ViewModelPlayback {
+    let blend = current.loops && requested.loops;
+    let previous = blend.then_some(ViewModelFadeLayer {
+        clip_id: current.clip_id,
+        time_seconds: current.time_seconds,
+        loops: current.loops,
+    });
+
+    fresh_view_model_playback(requested, current.clip_serial, previous)
+}
+
+/// Advances any outgoing clip layer and clears it when the blend completes.
+fn advance_view_model_fade(source: &ViewModelVariant, state: &mut ViewModelPlayback, delta: f32) {
+    let Some(mut previous) = state.previous else {
+        return;
+    };
+
+    previous.time_seconds = advance_clip_time(
+        source,
+        previous.clip_id,
+        previous.loops,
+        previous.time_seconds,
+        delta,
+    );
+    state.fade_elapsed_seconds += delta;
+    state.previous =
+        (state.fade_elapsed_seconds < VIEW_MODEL_TRANSITION_BLEND_SECONDS).then_some(previous);
+}
+
 /// Resolves one clip transition, holding only one-shot actions until they finish.
 fn resolve_view_model_playback(
     source: &ViewModelVariant,
@@ -485,30 +559,18 @@ fn resolve_view_model_playback(
 ) -> ViewModelPlayback {
     let requested = resolve_requested_clip(source, request, current);
     let Some(mut state) = current else {
-        return ViewModelPlayback {
-            clip_id: requested.clip_id,
-            time_seconds: 0.0,
-            loops: requested.loops,
-            clip_serial: request.clip_serial,
-        };
+        return fresh_view_model_playback(&requested, request.clip_serial, None);
     };
 
     if state.clip_serial != request.clip_serial {
-        state = ViewModelPlayback {
-            clip_id: requested.clip_id,
-            time_seconds: 0.0,
-            loops: requested.loops,
-            clip_serial: request.clip_serial,
-        };
+        if state.clip_id == requested.clip_id || transition_allowed(source, &state) {
+            state = fresh_view_model_playback(&requested, request.clip_serial, None);
+        }
     } else if state.clip_id != requested.clip_id && transition_allowed(source, &state) {
-        state = ViewModelPlayback {
-            clip_id: requested.clip_id,
-            time_seconds: 0.0,
-            loops: requested.loops,
-            clip_serial: state.clip_serial,
-        };
+        state = transition_view_model_playback(&state, &requested);
     }
 
+    advance_view_model_fade(source, &mut state, delta);
     state.time_seconds = advance_view_model_time(source, &state, delta);
 
     state
@@ -556,11 +618,28 @@ fn advance_view_model_time(
     state: &ViewModelPlayback,
     delta: f32,
 ) -> f32 {
-    let next_time = (state.time_seconds + delta).max(0.0);
+    advance_clip_time(
+        source,
+        state.clip_id,
+        state.loops,
+        state.time_seconds,
+        delta,
+    )
+}
 
-    match source.clip_duration(state.clip_id) {
+/// Advances one authored clip clock for a clip id and loop mode.
+fn advance_clip_time(
+    source: &ViewModelVariant,
+    clip_id: i32,
+    loops: bool,
+    time_seconds: f32,
+    delta: f32,
+) -> f32 {
+    let next_time = (time_seconds + delta).max(0.0);
+
+    match source.clip_duration(clip_id) {
         Some(duration) if duration.is_finite() && duration > 0.0 => {
-            if state.loops {
+            if loops {
                 next_time.rem_euclid(duration)
             } else {
                 next_time.min(duration)
@@ -602,7 +681,23 @@ fn apply_view_model_pose(
     batches: &Query<ViewModelBatchQuery>,
     meshes: &mut Assets<Mesh>,
 ) {
-    let Some(pose) = source.pose(state.clip_id, state.time_seconds) else {
+    let pose = state.previous.map_or_else(
+        || source.pose(state.clip_id, state.time_seconds),
+        |previous| {
+            let from_weight = (1.0
+                - state.fade_elapsed_seconds / VIEW_MODEL_TRANSITION_BLEND_SECONDS)
+                .clamp(0.0, 1.0);
+
+            source.pose_blended(
+                previous.clip_id,
+                previous.time_seconds,
+                state.clip_id,
+                state.time_seconds,
+                from_weight,
+            )
+        },
+    );
+    let Some(pose) = pose else {
         return;
     };
 

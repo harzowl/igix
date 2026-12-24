@@ -485,6 +485,34 @@ fn view_model_batch_entity(
         .expect("view-model batch entity")
 }
 
+/// Advances the mutable time resource and runs one view-model animation frame.
+fn advance_view_model(app: &mut App, duration: Duration) {
+    app.world_mut().resource_mut::<Time>().advance_by(duration);
+    app.update();
+}
+
+/// Finds a weapon variant with a cyclic moving clip and optional non-cyclic stand.
+fn view_model_movement_request(app: &App, require_non_cyclic_stand: bool) -> (i32, i32, i32) {
+    view_model_variants(app)
+        .iter()
+        .find_map(|variant| {
+            let source = &variant.source;
+            let stand = source.stand_clip();
+
+            if require_non_cyclic_stand && source.clip_cyclic(stand) {
+                return None;
+            }
+
+            let moving = source
+                .loaded_clip_ids()
+                .into_iter()
+                .find(|clip| *clip != stand && source.clip_cyclic(*clip))?;
+
+            Some((variant.weapon_id, stand, moving))
+        })
+        .expect("variant with cyclic movement clip")
+}
+
 /// Finds one variant dynamic clip that changes a weapon-part pose over time.
 fn view_model_part_action_request(app: &App) -> (i32, i32, f32) {
     view_model_variants(app)
@@ -650,27 +678,17 @@ fn view_model_fire_serial_restarts_same_clip_at_keyframe_zero() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
-fn view_model_movement_clip_starts_immediately_from_non_cyclic_stand() {
+fn view_model_movement_clip_crossfades_from_non_cyclic_stand() {
     let mut app = view_model_test_app();
-    let (weapon_id, moving_clip) = view_model_variants(&app)
-        .iter()
-        .find_map(|variant| {
-            let source = &variant.source;
-            let stand = source.stand_clip();
-            let moving = (!source.clip_cyclic(stand))
-                .then(|| {
-                    source
-                        .loaded_clip_ids()
-                        .into_iter()
-                        .find(|clip| *clip != stand && source.clip_cyclic(*clip))
-                })
-                .flatten()?;
+    let (weapon_id, _stand, moving_clip) = view_model_movement_request(&app, true);
 
-            Some((variant.weapon_id, moving))
-        })
-        .expect("variant with non-cyclic stand and cyclic movement clip");
-
-    assert_view_model_clip_changes_pose(&mut app, weapon_id, moving_clip, true, None);
+    assert_view_model_clip_changes_pose(
+        &mut app,
+        weapon_id,
+        moving_clip,
+        true,
+        Some(Duration::from_secs_f32(1.0 / 30.0)),
+    );
 }
 
 #[test]
@@ -720,4 +738,83 @@ fn view_model_clip_playback_emits_authored_animation_triggers() {
         .drain_triggers();
 
     assert_eq!(emitted, expected);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn view_model_movement_stop_crossfades_to_stand_over_six_ticks() {
+    let mut app = view_model_test_app();
+    let mut reference = view_model_test_app();
+    let tick = Duration::from_secs_f32(1.0 / 30.0);
+    let (weapon_id, stand_clip, moving_clip) = view_model_movement_request(&app, false);
+
+    activate_view_model_clip(
+        &mut app,
+        weapon_id,
+        moving_clip,
+        true,
+        Some(Duration::from_secs_f32(0.4)),
+    );
+
+    let entity = view_model_batch_entity(&mut app, weapon_id, |_| true);
+    let moving_before = mesh_positions(&app, entity);
+
+    request_view_model_clip_with_loop(&mut app, weapon_id, stand_clip, true, 0);
+    advance_view_model(&mut app, Duration::ZERO);
+    advance_view_model(&mut app, tick);
+
+    let blended_once = mesh_positions(&app, entity);
+    assert_ne!(blended_once, moving_before);
+
+    activate_view_model_clip(&mut reference, weapon_id, stand_clip, true, Some(tick));
+
+    let reference_entity = view_model_batch_entity(&mut reference, weapon_id, |_| true);
+    let stand_once = mesh_positions(&reference, reference_entity);
+    assert_ne!(blended_once, stand_once);
+
+    for _ in 0..5 {
+        advance_view_model(&mut app, tick);
+        advance_view_model(&mut reference, tick);
+    }
+
+    let blended_done = mesh_positions(&app, entity);
+    let stand_done = mesh_positions(&reference, reference_entity);
+    assert_eq!(blended_done, stand_done);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn view_model_fire_serial_does_not_interrupt_unfinished_action_clip() {
+    let mut app = view_model_test_app();
+    let request = view_model_action_request(&app);
+    let duration = view_model_variants(&app)
+        .iter()
+        .find(|variant| variant.weapon_id == request.weapon_id)
+        .and_then(|variant| variant.source.clip_duration(request.clip_id))
+        .expect("action clip duration");
+    let stand_clip = view_model_variants(&app)
+        .iter()
+        .find(|variant| variant.weapon_id == request.weapon_id)
+        .expect("variant")
+        .source
+        .stand_clip();
+
+    activate_view_model_clip(
+        &mut app,
+        request.weapon_id,
+        request.clip_id,
+        false,
+        Some(Duration::from_secs_f32(0.05)),
+    );
+
+    let entity = view_model_batch_entity(&mut app, request.weapon_id, |_| true);
+    let action_pose = mesh_positions(&app, entity);
+
+    request_view_model_clip_with_loop(&mut app, request.weapon_id, stand_clip, true, 1);
+    advance_view_model(&mut app, Duration::ZERO);
+    assert_eq!(mesh_positions(&app, entity), action_pose);
+
+    advance_view_model(&mut app, Duration::from_secs_f32(duration));
+    advance_view_model(&mut app, Duration::ZERO);
+    assert_ne!(mesh_positions(&app, entity), action_pose);
 }
