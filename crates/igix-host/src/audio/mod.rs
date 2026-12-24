@@ -559,6 +559,8 @@ fn mix_frames(delta_seconds: f64) -> Option<usize> {
 fn begin_audio_frame(
     gameplay: &mut ViewerGameplay,
     poses: Option<&igix_render::DynamicTaskPoses>,
+    view_model_events: Option<&mut igix_render::ViewModelAnimationEvents>,
+    listener: WorldVector,
     audio: &mut HostAudio,
 ) {
     let reset = audio.begin_session(
@@ -566,20 +568,30 @@ fn begin_audio_frame(
         gameplay.session.mission_revision(),
     );
 
-    let Some(poses) = poses.filter(|_| !reset) else {
-        return;
-    };
+    if !reset && let Some(poses) = poses {
+        for event in poses.events() {
+            gameplay.session.queue_task_animation_trigger_sound(
+                event.raw_task_index,
+                event.trigger_id,
+                WorldVector::new(
+                    f64::from(event.position.x),
+                    f64::from(event.position.y),
+                    f64::from(event.position.z),
+                ),
+            );
+        }
+    }
 
-    for event in poses.events() {
-        gameplay.session.queue_task_animation_trigger_sound(
-            event.raw_task_index,
-            event.trigger_id,
-            WorldVector::new(
-                f64::from(event.position.x),
-                f64::from(event.position.y),
-                f64::from(event.position.z),
-            ),
-        );
+    if let Some(events) = view_model_events {
+        let triggers = events.drain_triggers();
+
+        if !reset {
+            for trigger_id in triggers {
+                gameplay
+                    .session
+                    .queue_animation_trigger_sound(trigger_id, listener);
+            }
+        }
     }
 }
 
@@ -587,6 +599,7 @@ fn begin_audio_frame(
 pub(crate) fn update_gameplay_audio(
     gameplay: Option<ResMut<ViewerGameplay>>,
     poses: Option<Res<igix_render::DynamicTaskPoses>>,
+    mut view_model_events: Option<ResMut<igix_render::ViewModelAnimationEvents>>,
     mut audio: ResMut<HostAudio>,
     time: Res<Time>,
 ) {
@@ -596,14 +609,20 @@ pub(crate) fn update_gameplay_audio(
         return;
     };
 
-    begin_audio_frame(&mut gameplay, poses.as_deref(), &mut audio);
-
     let camera = gameplay.render_camera();
     let listener = WorldVector::new(
         f64::from(camera.position.x),
         f64::from(camera.position.y),
         f64::from(camera.position.z),
     );
+    begin_audio_frame(
+        &mut gameplay,
+        poses.as_deref(),
+        view_model_events.as_deref_mut(),
+        listener,
+        &mut audio,
+    );
+
     let right = camera.transform.rotation * Vec3::X;
     let listener_right = normalize_listener_right(WorldVector::new(
         f64::from(right.x),

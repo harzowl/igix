@@ -450,6 +450,27 @@ fn view_model_action_request(app: &App) -> ViewModelClipRequest {
         .expect("view-model weapon with a non-cyclic action clip")
 }
 
+/// Finds one loaded non-cyclic clip carrying authored animation trigger events.
+fn view_model_event_clip(app: &App) -> (i32, i32, f32, Vec<i32>) {
+    view_model_variants(app)
+        .iter()
+        .find_map(|variant| {
+            let source = &variant.source;
+
+            source.loaded_clip_ids().into_iter().find_map(|clip| {
+                if source.clip_cyclic(clip) {
+                    return None;
+                }
+
+                let duration = source.clip_duration(clip)?;
+                let triggers = source.clip_event_triggers_between(clip, -1.0, duration);
+
+                (!triggers.is_empty()).then_some((variant.weapon_id, clip, duration, triggers))
+            })
+        })
+        .expect("view-model clip with authored animation triggers")
+}
+
 /// Finds one spawned batch entity belonging to the supplied weapon id.
 fn view_model_batch_entity(app: &mut App, weapon_id: i32) -> Entity {
     let mut batches = app.world_mut().query::<(Entity, &ViewModelBatchLink)>();
@@ -460,6 +481,22 @@ fn view_model_batch_entity(app: &mut App, weapon_id: i32) -> Entity {
         .expect("view-model batch entity")
 }
 
+/// Applies one mutation to every spawned view-model entity of a weapon id.
+fn update_view_model_weapon(
+    app: &mut App,
+    weapon_id: i32,
+    mut update: impl FnMut(&mut ViewModelWeapon),
+) {
+    let world = app.world_mut();
+    let mut weapons = world.query::<&mut ViewModelWeapon>();
+
+    for mut weapon in weapons.iter_mut(world) {
+        if weapon.weapon_id == weapon_id {
+            update(&mut weapon);
+        }
+    }
+}
+
 /// Requests one clip id on every spawned batch of the supplied weapon.
 fn request_view_model_clip_with_loop(
     app: &mut App,
@@ -468,16 +505,11 @@ fn request_view_model_clip_with_loop(
     clip_loops: bool,
     clip_serial: u64,
 ) {
-    let world = app.world_mut();
-    let mut weapons = world.query::<&mut ViewModelWeapon>();
-
-    for mut weapon in weapons.iter_mut(world) {
-        if weapon.weapon_id == weapon_id {
-            weapon.clip_id = Some(clip_id);
-            weapon.clip_loops = clip_loops;
-            weapon.clip_serial = clip_serial;
-        }
-    }
+    update_view_model_weapon(app, weapon_id, |weapon| {
+        weapon.clip_id = Some(clip_id);
+        weapon.clip_loops = clip_loops;
+        weapon.clip_serial = clip_serial;
+    });
 }
 
 /// Builds a level1 render app with the runtime view-model animation system.
@@ -589,4 +621,31 @@ fn view_model_movement_clip_starts_immediately_from_non_cyclic_stand() {
         .expect("variant with non-cyclic stand and cyclic movement clip");
 
     assert_view_model_clip_changes_pose(&mut app, weapon_id, moving_clip, true, None);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn view_model_clip_playback_emits_authored_animation_triggers() {
+    let mut app = view_model_test_app();
+    let _ = app
+        .world_mut()
+        .resource_mut::<crate::systems::ViewModelAnimationEvents>()
+        .drain_triggers();
+    let (weapon_id, clip_id, duration, expected) = view_model_event_clip(&app);
+
+    update_view_model_weapon(&mut app, weapon_id, |weapon| {
+        weapon.active = true;
+    });
+    request_view_model_clip_with_loop(&mut app, weapon_id, clip_id, false, 0);
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_secs_f32(duration));
+    app.update();
+
+    let emitted = app
+        .world_mut()
+        .resource_mut::<crate::systems::ViewModelAnimationEvents>()
+        .drain_triggers();
+
+    assert_eq!(emitted, expected);
 }
