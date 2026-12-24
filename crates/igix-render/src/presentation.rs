@@ -10,10 +10,11 @@ use igix_world::BlendMode;
 
 use crate::dynamic::bevy_transform;
 use crate::material::ModelMaterial;
+use crate::scene::data::DynamicBatchPlan;
 use crate::scene::{PresentationVariantPlan, ScenePlan};
 use crate::spawn::SpawnContext;
 use crate::sprite_runtime::SpriteBatchInit;
-use crate::systems::{ObjectCullBound, PresentationVariant};
+use crate::systems::{BreakableVisual, ObjectCullBound, PresentationVariant};
 
 /// Shared asset references used while spawning one presentation variant.
 struct VariantFrame<'a> {
@@ -52,9 +53,47 @@ struct VariantPlacement {
     center: Vec3,
 }
 
+/// Mesh and material handles resolved for one local model batch.
+pub(crate) struct BatchGeometryHandles {
+    /// Mesh asset handle from the batch plan.
+    pub(crate) mesh: Handle<Mesh>,
+
+    /// Newly allocated local model material handle.
+    pub(crate) material: Handle<ModelMaterial>,
+}
+
 impl SpawnContext<'_, '_> {
-    /// Spawns all batch entities for every selectable presentation model variant.
-    pub(crate) fn spawn_presentation_models(
+    /// Allocates one local model material for a batch plan.
+    pub(crate) fn local_batch_material(
+        &mut self,
+        plan: &ScenePlan,
+        batch: &DynamicBatchPlan,
+        atlas: &Handle<Image>,
+        images: &[Handle<Image>],
+    ) -> Handle<ModelMaterial> {
+        self.add_model_material(plan, batch.state, batch.lightmapped, atlas.clone(), images)
+    }
+
+    /// Resolves one batch mesh handle and newly allocated local material.
+    pub(crate) fn batch_geometry_handles(
+        &mut self,
+        plan: &ScenePlan,
+        batch: &DynamicBatchPlan,
+        atlas: &Handle<Image>,
+        images: &[Handle<Image>],
+        meshes: &[Handle<Mesh>],
+    ) -> Option<BatchGeometryHandles> {
+        let mesh = meshes.get(batch.mesh_index)?;
+        let material = self.local_batch_material(plan, batch, atlas, images);
+
+        Some(BatchGeometryHandles {
+            mesh: mesh.clone(),
+            material,
+        })
+    }
+
+    /// Spawns all presentation variant and breakable model batch entities.
+    pub(crate) fn spawn_model_entities(
         &mut self,
         plan: &ScenePlan,
         images: &[Handle<Image>],
@@ -81,7 +120,50 @@ impl SpawnContext<'_, '_> {
             }
         }
 
+        self.spawn_breakable_models(plan, atlas, images, meshes, &mut sprites);
+
         sprites
+    }
+
+    /// Spawns all local-space batch entities for destructible breakable placements.
+    fn spawn_breakable_models(
+        &mut self,
+        plan: &ScenePlan,
+        atlas: &Handle<Image>,
+        images: &[Handle<Image>],
+        meshes: &[Handle<Mesh>],
+        sprites: &mut Vec<SpriteBatchInit>,
+    ) {
+        for object in &plan.model_placements.breakable_objects {
+            let transform = bevy_transform(object.initial_transform);
+            let center = transform.transform_point(object.local_center);
+
+            for batch in &object.batches {
+                let Some(handles) = self.batch_geometry_handles(plan, batch, atlas, images, meshes)
+                else {
+                    continue;
+                };
+                let entity = self
+                    .commands
+                    .spawn((
+                        Mesh3d(handles.mesh.clone()),
+                        MeshMaterial3d(handles.material),
+                        transform,
+                        Visibility::Visible,
+                        ObjectCullBound {
+                            center,
+                            radius: object.local_radius,
+                        },
+                        BreakableVisual {
+                            placement_index: object.placement_index,
+                            active: true,
+                        },
+                    ))
+                    .id();
+
+                collect_variant_sprite(self, &handles.mesh, entity, batch.state.blend, sprites);
+            }
+        }
     }
 }
 
@@ -100,20 +182,25 @@ fn spawn_variant(
     };
 
     for batch in &variant.batches {
-        let Some(mesh) = frame.meshes.get(batch.mesh_index) else {
+        let Some(handles) = context.batch_geometry_handles(
+            frame.plan,
+            batch,
+            frame.atlas,
+            frame.images,
+            frame.meshes,
+        ) else {
             continue;
         };
-        let material = context.add_model_material(
-            frame.plan,
-            batch.state,
-            batch.lightmapped,
-            frame.atlas.clone(),
-            frame.images,
+        let entity = spawn_variant_entity(
+            context,
+            frame,
+            variant,
+            placement,
+            handles.mesh.clone(),
+            handles.material,
         );
-        let entity =
-            spawn_variant_entity(context, frame, variant, placement, mesh.clone(), material);
 
-        collect_variant_sprite(context, mesh, entity, batch.state.blend, sprites);
+        collect_variant_sprite(context, &handles.mesh, entity, batch.state.blend, sprites);
     }
 }
 

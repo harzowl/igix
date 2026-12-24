@@ -355,7 +355,7 @@ fn spawn_models(
     image_handles: &[Handle<Image>],
 ) -> Vec<SpriteBatchInit> {
     let mut sprites = context.spawn_model_batches(&scene.plan, model_meshes, image_handles);
-    sprites.extend(context.spawn_presentation_models(&scene.plan, image_handles, model_meshes));
+    sprites.extend(context.spawn_model_entities(&scene.plan, image_handles, model_meshes));
 
     let dynamic = context.spawn_dynamic_scene(scene, model_meshes, image_handles);
     sprites.extend(dynamic);

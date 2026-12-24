@@ -204,6 +204,16 @@ pub(crate) struct ViewModelPlayback {
     fade_elapsed_seconds: f32,
 }
 
+/// Destructible placement entity hidden by gameplay destruction state.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BreakableVisual {
+    /// Collision placement tag shared with gameplay destruction state.
+    pub placement_index: u32,
+
+    /// Whether gameplay currently leaves this destructible placement intact.
+    pub active: bool,
+}
+
 /// Selectable model variant entity toggled by gameplay object state.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct PresentationVariant {
@@ -246,6 +256,9 @@ pub(crate) struct ModelCullQuery {
     /// Optional presentation variant selecting model visibility.
     variant: Option<&'static PresentationVariant>,
 
+    /// Optional destructible placement state selecting model visibility.
+    breakable: Option<&'static BreakableVisual>,
+
     /// Optional dynamic section link carrying raw task visibility state.
     section: Option<&'static DynamicSectionLink>,
 
@@ -265,11 +278,12 @@ pub(crate) fn cull_model_objects(
     for mut object in &mut objects {
         let selected = object.variant.is_none_or(|variant| {
             variant.active && !hidden.hidden_tasks().contains(&variant.raw_task_index)
-        }) && object.section.is_none_or(|section| {
-            !hidden
-                .hidden_tasks()
-                .contains(&section.position.raw_task_index)
-        });
+        }) && object.breakable.is_none_or(|breakable| breakable.active)
+            && object.section.is_none_or(|section| {
+                !hidden
+                    .hidden_tasks()
+                    .contains(&section.position.raw_task_index)
+            });
         let target = if selected && object.bound.is_visible(camera) {
             Visibility::Visible
         } else {

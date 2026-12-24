@@ -89,20 +89,15 @@ impl SpawnContext<'_, '_> {
             let mut batches = Vec::with_capacity(model.batches.len());
 
             for batch in &model.batches {
-                let Some(mesh) = meshes.get(batch.mesh_index) else {
+                let Some(handles) =
+                    self.batch_geometry_handles(plan, batch, &atlas, images, meshes)
+                else {
                     continue;
                 };
-                let material = self.add_model_material(
-                    plan,
-                    batch.state,
-                    batch.lightmapped,
-                    atlas.clone(),
-                    images,
-                );
 
                 batches.push(TransientModelBatchHandles {
-                    mesh: mesh.clone(),
-                    material,
+                    mesh: handles.mesh,
+                    material: handles.material,
                 });
             }
 
