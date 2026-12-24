@@ -3,8 +3,8 @@ use bevy::mesh::Indices;
 use bevy::pbr::Material;
 use bevy::prelude::{
     AlphaMode, App, Assets, Camera3d, DetectChanges, Entity, GlobalTransform, IntoScheduleConfigs,
-    Mesh3d, PerspectiveProjection, Projection, Startup, Time, Transform, Update, Visibility, With,
-    Without,
+    Mesh3d, PerspectiveProjection, Projection, Startup, Time, Transform, Update, Vec3, Visibility,
+    With, Without,
 };
 use bevy::transform::TransformSystems;
 
@@ -173,16 +173,9 @@ fn view_model_transform_tracks_camera_in_the_same_propagated_frame() {
 fn view_model_transform_applies_world_vertical_landing_offset() {
     let (mut app, camera, model) = spawn_view_model_scene();
 
-    app.world_mut().entity_mut(model).insert(ViewModelWeapon {
-        weapon_id: 7,
-        active: true,
-        clip_id: None,
-        clip_loops: false,
-        clip_serial: 0,
-        vertical_offset_metres: -0.25,
-        aim_x_radians: 0.0,
-        aim_z_radians: 0.0,
-    });
+    app.world_mut()
+        .entity_mut(model)
+        .insert(test_view_model_weapon(-0.25, 0.0));
     app.update();
 
     let (camera_global, model_global) = camera_and_model_transforms(&app, camera, model);
@@ -190,6 +183,25 @@ fn view_model_transform_applies_world_vertical_landing_offset() {
     assert_eq!(model_global.translation().x, camera_global.translation().x);
     assert!((model_global.translation().y - (camera_global.translation().y - 0.25)).abs() < 1.0e-6);
     assert_eq!(model_global.translation().z, camera_global.translation().z);
+    assert_eq!(model_global.rotation(), camera_global.rotation());
+}
+
+#[test]
+fn view_model_transform_applies_recovered_forward_wall_offset() {
+    let (mut app, camera, model) = spawn_view_model_scene();
+
+    app.world_mut()
+        .entity_mut(model)
+        .insert(test_view_model_weapon(0.0, -0.25));
+    app.update();
+
+    let (camera_global, model_global) = camera_and_model_transforms(&app, camera, model);
+    let forward = camera_global.rotation() * Vec3::NEG_Z;
+    let expected = camera_global.translation() + forward * -0.25;
+
+    assert!((model_global.translation().x - expected.x).abs() < 1.0e-6);
+    assert!((model_global.translation().y - expected.y).abs() < 1.0e-6);
+    assert!((model_global.translation().z - expected.z).abs() < 1.0e-6);
     assert_eq!(model_global.rotation(), camera_global.rotation());
 }
 
@@ -265,6 +277,21 @@ fn spawn_camera_pair(
         .id();
 
     (main, overlay)
+}
+
+/// Builds one test view-model weapon with gameplay pose offsets.
+fn test_view_model_weapon(vertical_offset: f32, forward_offset: f32) -> ViewModelWeapon {
+    ViewModelWeapon {
+        weapon_id: 7,
+        active: true,
+        clip_id: None,
+        clip_loops: false,
+        clip_serial: 0,
+        vertical_offset_metres: vertical_offset,
+        forward_offset_metres: forward_offset,
+        aim_x_radians: 0.0,
+        aim_z_radians: 0.0,
+    }
 }
 
 /// Returns one propagated camera and view-model global transform pair.

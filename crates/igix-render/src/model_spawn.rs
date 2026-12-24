@@ -58,6 +58,7 @@ impl SpawnContext<'_, '_> {
                         clip_loops: false,
                         clip_serial: 0,
                         vertical_offset_metres: 0.0,
+                        forward_offset_metres: 0.0,
                         aim_x_radians: 0.0,
                         aim_z_radians: 0.0,
                     },

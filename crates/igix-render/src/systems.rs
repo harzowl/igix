@@ -89,6 +89,13 @@ pub struct ViewModelWeapon {
     /// of that dip again to the first-person rig position.
     pub vertical_offset_metres: f32,
 
+    /// Forward view-model shift along the camera look axis in metres.
+    ///
+    /// Recovered `UpdateHumanTaskAimAndCollision` retracts the rig toward the
+    /// eye when a wall lies inside its forward probe; negative values move the
+    /// rig opposite the camera look direction.
+    pub forward_offset_metres: f32,
+
     /// Recovered view-model lowering X rotation offset in radians.
     pub aim_x_radians: f32,
 
@@ -427,10 +434,10 @@ pub(crate) struct ViewModelFilter {
 #[derive(QueryData)]
 #[query_data(mutable)]
 pub(crate) struct ViewModelTransformQuery {
-    /// Local transform copied from the camera and offset by the landing dip.
+    /// Local transform copied from the camera and offset by gameplay shifts.
     transform: &'static mut Transform,
 
-    /// Optional selected-weapon state carrying the vertical landing offset.
+    /// Optional selected-weapon state carrying vertical and forward offsets.
     weapon: Option<&'static ViewModelWeapon>,
 }
 
@@ -445,12 +452,17 @@ pub(crate) fn update_view_model_transform(
         return;
     };
 
-    for mut model in &mut models {
-        let vertical_offset = model
-            .weapon
-            .map_or(0.0, |weapon| weapon.vertical_offset_metres);
+    let camera_forward = camera.rotation * Vec3::NEG_Z;
 
-        model.transform.translation = camera.translation + Vec3::new(0.0, vertical_offset, 0.0);
+    for mut model in &mut models {
+        let (vertical_offset, forward_offset) = model.weapon.map_or((0.0, 0.0), |weapon| {
+            (weapon.vertical_offset_metres, weapon.forward_offset_metres)
+        });
+        let translation = camera.translation
+            + Vec3::new(0.0, vertical_offset, 0.0)
+            + camera_forward * forward_offset;
+
+        model.transform.translation = translation;
         model.transform.rotation = camera.rotation;
         model.transform.scale = camera.scale;
     }
