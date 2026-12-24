@@ -9,11 +9,16 @@ use crate::flow::types::{ExplosionSpec, MissionEffectEvent, WeatherState};
 use crate::player::WorldVector;
 
 impl MissionFlowRuntime {
-    /// Advances one `Smoke` emitter accumulator and emits particle events.
+    /// Advances one `Smoke` emitter at the fixed 30 Hz task cadence.
+    ///
+    /// Mission flow advances on real render frames; smoke emission and emitter
+    /// movement stay quantized to whole 30 Hz ticks so frame rate does not
+    /// scale the particle emission rate or fade backlog.
     pub(in crate::flow) fn step_smoke(
         &mut self,
         index: usize,
         tick: u64,
+        delta_seconds: f64,
     ) -> Result<(), GameplayError> {
         let task_id = self.execution.tasks[index].task_state.task_id;
         let raw_task_index = self.execution.tasks[index].task_state.raw_task_index;
@@ -48,25 +53,33 @@ impl MissionFlowRuntime {
                 _ => 0.0,
             });
 
+        let factor = if generate_factor.is_finite() {
+            generate_factor.max(0.0)
+        } else {
+            0.0
+        };
         let (config, movement, particles) = match &mut self.execution.tasks[index].object.behavior {
             ObjectBehavior::Smoke { state } => {
-                let movement = current_position.minus(state.last_position);
+                state.tick_remainder += delta_seconds.max(0.0) * 30.0;
 
-                state.last_position = current_position;
+                let whole_ticks = (state.tick_remainder + 1.0e-6).floor().max(0.0);
 
-                let factor = if generate_factor.is_finite() {
-                    generate_factor.max(0.0)
+                if whole_ticks <= 0.0 {
+                    (state.config.clone(), WorldVector::ZERO, 0)
                 } else {
-                    0.0
-                };
+                    state.tick_remainder = (state.tick_remainder - whole_ticks).max(0.0);
 
-                state.accumulator += factor;
+                    let movement = current_position.minus(state.last_position);
 
-                let particles = (state.accumulator / 30.0).floor().max(0.0) as u32;
+                    state.last_position = current_position;
+                    state.accumulator += factor * whole_ticks;
 
-                state.accumulator -= f64::from(particles) * 30.0;
+                    let particles = (state.accumulator / 30.0).floor().max(0.0) as u32;
 
-                (state.config.clone(), movement, particles)
+                    state.accumulator -= f64::from(particles) * 30.0;
+
+                    (state.config.clone(), movement, particles)
+                }
             }
             _ => return Ok(()),
         };

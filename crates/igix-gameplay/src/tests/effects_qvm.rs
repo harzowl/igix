@@ -168,6 +168,27 @@ fn smoke_emitter_consumes_authored_fields_and_generate_expression() {
 }
 
 #[test]
+fn smoke_emission_rate_is_fixed_at_30_hz_across_render_frame_rates() {
+    let mut runtime = runtime_from(vec![smoke_record()]);
+
+    runtime.set_symbol("external.gen", Scalar::Float { value: 30.0 });
+
+    let mut emitted = 0_u32;
+
+    for _ in 0..60 {
+        runtime.advance(1.0 / 60.0).expect("smoke frame");
+
+        for event in runtime.drain_effect_events() {
+            if let MissionEffectEvent::SmokeEmission { particles, .. } = event {
+                emitted += particles;
+            }
+        }
+    }
+
+    assert_eq!(emitted, 30);
+}
+
+#[test]
 fn rain_effect_consumes_authored_fields_and_fades_with_expression() {
     let mut runtime = runtime_from(vec![rain_record()]);
 

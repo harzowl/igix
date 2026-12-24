@@ -24,6 +24,9 @@ pub(in crate::flow) struct SmokeState {
     /// Emission-factor accumulator in 30-per-particle units.
     pub(in crate::flow) accumulator: f64,
 
+    /// Fractional 30 Hz task ticks awaiting smoke update.
+    pub(in crate::flow) tick_remainder: f64,
+
     /// Render-local emitter position used for movement deltas.
     pub(in crate::flow) last_position: WorldVector,
 }
@@ -269,6 +272,7 @@ impl SmokeState {
                 sprite,
             },
             accumulator: 0.0,
+            tick_remainder: 0.0,
             last_position: position,
         })
     }

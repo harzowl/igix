@@ -64,7 +64,7 @@ impl MissionFlowRuntime {
             Some(TaskType::Car | TaskType::Heli | TaskType::Plane) => {
                 self.step_vehicle(index);
             }
-            Some(TaskType::Smoke) => self.step_smoke(index, self.execution.tick)?,
+            Some(TaskType::Smoke) => self.step_smoke(index, self.execution.tick, delta_seconds)?,
             Some(TaskType::RainEffect) => self.step_rain(index, delta_seconds),
             Some(TaskType::MineField) => self.step_mine_field(index, delta_seconds)?,
             Some(TaskType::Fence) => self.step_fence(index),
