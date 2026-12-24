@@ -1,9 +1,10 @@
-use bevy::camera::visibility::NoFrustumCulling;
+use bevy::camera::visibility::{NoFrustumCulling, RenderLayers};
 use bevy::mesh::Indices;
 use bevy::pbr::Material;
 use bevy::prelude::{
     AlphaMode, App, Assets, Camera3d, DetectChanges, Entity, GlobalTransform, IntoScheduleConfigs,
-    Mesh3d, Startup, Time, Transform, Update, Visibility, With,
+    Mesh3d, PerspectiveProjection, Projection, Startup, Time, Transform, Update, Visibility, With,
+    Without,
 };
 use bevy::transform::TransformSystems;
 
@@ -16,7 +17,8 @@ use crate::scene::RenderSceneData;
 use crate::spawn::{TerrainDrawEntity, spawn_scene};
 use crate::systems::{
     CameraTracking, CloudMaterialHandles, ObjectCullBound, PresentationVariant, SkyDomeTarget,
-    ViewModelBatchLink, ViewModelWeapon, update_camera_tracking, update_clouds, update_sky_dome,
+    VIEW_MODEL_RENDER_LAYER, ViewModelBatchLink, ViewModelCamera, ViewModelTarget, ViewModelWeapon,
+    update_camera_tracking, update_clouds, update_sky_dome, update_view_model_camera,
 };
 use crate::tests::approx;
 use crate::tests::fixture;
@@ -189,6 +191,80 @@ fn view_model_transform_applies_world_vertical_landing_offset() {
     assert!((model_global.translation().y - (camera_global.translation().y - 0.25)).abs() < 1.0e-6);
     assert_eq!(model_global.translation().z, camera_global.translation().z);
     assert_eq!(model_global.rotation(), camera_global.rotation());
+}
+
+#[test]
+fn view_model_camera_tracks_main_camera_transform_and_projection() {
+    let mut app = App::new();
+
+    app.add_plugins(bevy::transform::TransformPlugin);
+    app.add_systems(
+        bevy::prelude::PostUpdate,
+        update_view_model_camera.before(TransformSystems::Propagate),
+    );
+
+    let transform = Transform::from_xyz(3.0, 4.0, 5.0);
+    let projection = Projection::Perspective(PerspectiveProjection {
+        fov: 1.1,
+        aspect_ratio: 16.0 / 9.0,
+        ..Default::default()
+    });
+    let (main, overlay) = spawn_camera_pair(&mut app, transform, &projection);
+
+    app.update();
+
+    let main_global = *app
+        .world()
+        .get::<GlobalTransform>(main)
+        .expect("main camera");
+    let overlay_global = *app
+        .world()
+        .get::<GlobalTransform>(overlay)
+        .expect("overlay camera");
+
+    assert_eq!(overlay_global.translation(), main_global.translation());
+    assert_eq!(overlay_global.rotation(), main_global.rotation());
+
+    let Projection::Perspective(expected) = &projection else {
+        panic!("expected perspective projection");
+    };
+    let Some(Projection::Perspective(actual)) = app.world().get::<Projection>(overlay) else {
+        panic!("expected perspective overlay projection");
+    };
+
+    assert_eq!(actual.fov, expected.fov);
+    assert_eq!(actual.aspect_ratio, expected.aspect_ratio);
+    assert_eq!(actual.near, expected.near);
+    assert_eq!(actual.far, expected.far);
+}
+
+/// Spawns one main camera and one view-model overlay camera for tracking tests.
+fn spawn_camera_pair(
+    app: &mut App,
+    transform: Transform,
+    projection: &Projection,
+) -> (Entity, Entity) {
+    let main = app
+        .world_mut()
+        .spawn((
+            Camera3d::default(),
+            transform,
+            projection.clone(),
+            GlobalTransform::default(),
+        ))
+        .id();
+    let overlay = app
+        .world_mut()
+        .spawn((
+            Camera3d::default(),
+            ViewModelCamera,
+            Transform::default(),
+            baseline_projection(),
+            GlobalTransform::default(),
+        ))
+        .id();
+
+    (main, overlay)
 }
 
 /// Returns one propagated camera and view-model global transform pair.
@@ -395,6 +471,27 @@ fn spawn_scene_creates_toggleable_view_model_variants() {
             .iter()
             .all(|state| { state.0 == 2 && !state.1 && state.2 == Visibility::Hidden })
     );
+
+    assert_view_model_overlay_layers(&mut app);
+}
+
+/// Asserts every view-model batch shares the isolated overlay render layer.
+fn assert_view_model_overlay_layers(app: &mut App) {
+    let mut query = app.world_mut().query::<&RenderLayers>();
+    let layers: Vec<RenderLayers> = query.iter(app.world()).cloned().collect();
+
+    assert!(!layers.is_empty());
+    assert!(
+        layers
+            .iter()
+            .all(|layer| *layer == RenderLayers::layer(VIEW_MODEL_RENDER_LAYER))
+    );
+
+    let mut missing = app
+        .world_mut()
+        .query_filtered::<Entity, (With<ViewModelTarget>, Without<RenderLayers>)>();
+
+    assert!(missing.iter(app.world()).next().is_none());
 }
 
 #[test]
@@ -404,13 +501,7 @@ fn spawn_hides_view_model_muzzle_flash_batches_until_firing() {
     world.geometry.models[0].sections[0].draw_state =
         igix_world::MaterialDrawState::model_unlit_additive();
 
-    let part = world.geometry.models[0].clone();
-
-    world
-        .presentation
-        .view_model
-        .variants
-        .push(igix_world::ViewModelVariant::new(7, part.clone(), part).build());
+    push_view_model_variant(&mut world, 7);
 
     let mut app = view_model_app(world);
 
@@ -442,6 +533,17 @@ fn spawn_hides_view_model_muzzle_flash_batches_until_firing() {
 /// Builds a headless app from one synthetic world.
 fn view_model_app(world: igix_world::WorldScene) -> App {
     headless_app(RenderSceneData::from_world(&world))
+}
+
+/// Appends one synthetic view-model variant using the first model as hand and weapon.
+fn push_view_model_variant(world: &mut igix_world::WorldScene, weapon_id: i32) {
+    let part = world.geometry.models[0].clone();
+
+    world
+        .presentation
+        .view_model
+        .variants
+        .push(igix_world::ViewModelVariant::new(weapon_id, part.clone(), part).build());
 }
 
 /// Builds one synthetic scene with a loaded transient effect model.

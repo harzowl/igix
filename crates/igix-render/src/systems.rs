@@ -58,6 +58,13 @@ pub(crate) struct SkyDomeTarget;
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct ViewModelTarget;
 
+/// Marker for the dedicated overlay camera rendering first-person view-model batches.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct ViewModelCamera;
+
+/// Rendering layer reserved for the view-model overlay camera and its batches.
+pub const VIEW_MODEL_RENDER_LAYER: usize = 1;
+
 /// Selectable first-person hand and weapon variant entity toggled by gameplay.
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct ViewModelWeapon {
@@ -317,10 +324,31 @@ pub(crate) struct CameraProjectionQuery {
     projection: &'static Projection,
 }
 
+/// Query data for the main camera values copied to the view-model overlay camera.
+#[derive(QueryData)]
+pub(crate) struct ViewModelCameraSourceQuery {
+    /// Main camera local transform.
+    transform: &'static Transform,
+
+    /// Main camera perspective projection.
+    projection: &'static Projection,
+}
+
+/// Query data for the mutable view-model overlay camera values.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct ViewModelCameraQuery {
+    /// Overlay camera local transform.
+    transform: &'static mut Transform,
+
+    /// Overlay camera perspective projection.
+    projection: &'static mut Projection,
+}
+
 /// Refreshes camera snapshot values from the active perspective camera.
 pub(crate) fn update_camera_tracking(
     mut tracking: ResMut<CameraTracking>,
-    cameras: Query<CameraProjectionQuery, With<Camera3d>>,
+    cameras: Query<CameraProjectionQuery, RenderCameraFilter>,
 ) {
     let _span = tracing::trace_span!("render_camera_tracking").entered();
     let snapshot = cameras
@@ -343,7 +371,7 @@ pub(crate) fn update_camera_tracking(
     tracking.changed = true;
 }
 
-/// Selects active render cameras while excluding view-model entities.
+/// Selects main render cameras while excluding view-model entities and overlay cameras.
 #[derive(QueryFilter)]
 pub(crate) struct RenderCameraFilter {
     /// Requires the active Bevy 3D camera marker.
@@ -351,6 +379,24 @@ pub(crate) struct RenderCameraFilter {
 
     /// Excludes camera-relative view-model entities.
     view_model: Without<ViewModelTarget>,
+
+    /// Excludes the dedicated view-model overlay camera.
+    view_model_camera: Without<ViewModelCamera>,
+}
+
+/// Copies the main camera transform and projection onto the view-model overlay camera.
+pub(crate) fn update_view_model_camera(
+    cameras: Query<ViewModelCameraSourceQuery, RenderCameraFilter>,
+    mut view_model_cameras: Query<ViewModelCameraQuery, With<ViewModelCamera>>,
+) {
+    let Some(camera) = cameras.iter().next() else {
+        return;
+    };
+
+    for mut target in &mut view_model_cameras {
+        *target.transform = *camera.transform;
+        *target.projection = camera.projection.clone();
+    }
 }
 
 /// Selects view-model entities while excluding active render cameras.

@@ -52,7 +52,8 @@ pub use object_override::{DynamicObjectOverrides, ObjectPlacementOverride};
 pub use plugin::StaticRenderPlugin;
 pub use scene::{HudIconImage, HudSpriteImages, RenderSceneData, RenderStats};
 pub use systems::{
-    PresentationVariant, ViewModelAnimationEvents, ViewModelBatchLink, ViewModelWeapon,
+    PresentationVariant, VIEW_MODEL_RENDER_LAYER, ViewModelAnimationEvents, ViewModelBatchLink,
+    ViewModelCamera, ViewModelWeapon,
 };
 pub use task_override::DynamicTaskOverrides;
 pub use task_pose::{DynamicAnimationEvent, DynamicTaskPose, DynamicTaskPoses};

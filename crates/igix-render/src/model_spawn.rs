@@ -1,6 +1,6 @@
 //! Static model batch and view-model entity spawning helpers.
 
-use bevy::camera::visibility::NoFrustumCulling;
+use bevy::camera::visibility::{NoFrustumCulling, RenderLayers};
 use bevy::image::Image;
 use bevy::mesh::Mesh;
 use bevy::prelude::{Entity, Handle, Mesh3d, MeshMaterial3d, Transform, Visibility};
@@ -49,6 +49,7 @@ impl SpawnContext<'_, '_> {
 
                 self.commands.entity(entity).insert((
                     crate::systems::ViewModelTarget,
+                    RenderLayers::layer(crate::systems::VIEW_MODEL_RENDER_LAYER),
                     NoFrustumCulling,
                     crate::systems::ViewModelWeapon {
                         weapon_id: variant.weapon_id,
