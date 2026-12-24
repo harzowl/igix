@@ -912,11 +912,13 @@ fn level4_guard_template_agents_do_not_block_player_fire_effects() {
         .expect("fire step")
         .effects;
 
-    assert!(
-        effects.iter().any(|descriptor| matches!(
-            descriptor,
-            igix_gameplay::systems::EffectDescriptor::Decal { .. }
-        )),
-        "{effects:?}"
-    );
+    let decal_normal = effects
+        .iter()
+        .find_map(|descriptor| match descriptor {
+            igix_gameplay::systems::EffectDescriptor::Decal { normal, .. } => Some(*normal),
+            _ => None,
+        })
+        .expect("terrain shot decal");
+
+    assert!(decal_normal.y > 0.5, "{effects:?}");
 }

@@ -3,7 +3,10 @@
 use super::fixtures::player_at;
 use super::player::{forward_input, general, locomotion};
 use crate::player::collision::{MotionResult, ground_snap_distance, sliding_ground_snap_distance};
-use crate::player::{CollisionBox, CollisionTriangle, CollisionWorld, PlayerInput, WorldVector};
+use crate::player::{
+    CollisionBox, CollisionTriangle, CollisionWorld, PlayerInput, SurfaceHit,
+    TerrainCollisionSource, WorldVector,
+};
 
 fn floor_world() -> CollisionWorld {
     CollisionWorld::from_boxes(&[CollisionBox {
@@ -139,6 +142,43 @@ fn player_ground_hit_keeps_hull_material_when_detail_is_outside_probe_band() {
 
     assert!((ground.point.y - 0.1).abs() < 1e-6);
     assert_eq!(ground.material, 21);
+}
+
+/// Test terrain source returning a fixed inward normal for downward probes.
+#[derive(Debug)]
+struct InvertedTerrain;
+
+impl TerrainCollisionSource for InvertedTerrain {
+    fn segment_hit(
+        &self,
+        _start: WorldVector,
+        _end: WorldVector,
+        _wall_only: bool,
+    ) -> Option<SurfaceHit> {
+        Some(SurfaceHit {
+            point: WorldVector::ZERO,
+            normal: WorldVector::vertical(-1.0),
+            distance: 1.0,
+            material: 1,
+        })
+    }
+
+    fn is_empty(&self) -> bool {
+        false
+    }
+}
+
+#[test]
+fn shot_segment_orients_terrain_normal_toward_shooter() {
+    let mut world = CollisionWorld::new();
+
+    world.set_terrain(std::sync::Arc::new(InvertedTerrain));
+
+    let hit = world
+        .segment_hit(WorldVector::vertical(1.0), WorldVector::vertical(-1.0))
+        .expect("terrain hit");
+
+    assert!(hit.normal.y > 0.9, "{:?}", hit.normal);
 }
 
 /// Builds a vertical barrier at one world Z with an explicit material index.

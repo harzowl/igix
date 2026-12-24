@@ -360,10 +360,7 @@ impl CollisionWorld {
     #[must_use]
     pub fn segment_hit(&self, start: WorldVector, end: WorldVector) -> Option<SurfaceHit> {
         let static_hit = SurfaceHit::nearest(&self.volumes, start, end, false);
-        let terrain_hit = self
-            .terrain
-            .as_ref()
-            .and_then(|terrain| terrain.segment_hit(start, end, false));
+        let terrain_hit = self.oriented_terrain_hit(start, end);
 
         Self::nearest_hit(static_hit, terrain_hit)
     }
