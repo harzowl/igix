@@ -22,6 +22,7 @@ impl GameplaySession {
         }
 
         self.session_runtime.player_combat = self.session_runtime.player_combat_template.clone();
+        self.state.dynamic_state.broken_world_objects.clear();
         self.state.dynamic_state.player_grenades.clear();
         self.state.dynamic_state.player_mines.clear();
         self.state.dynamic_state.player_missiles.clear();

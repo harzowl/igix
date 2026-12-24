@@ -5,7 +5,10 @@ use tempfile::TempDir;
 use crate::GameplaySession;
 use crate::definitions::WeaponFireClipDurations;
 use crate::player::{CollisionBox, CollisionTriangle, CollisionWorld, PlayerInput, WorldVector};
-use crate::systems::{ActorCollisionBounds, AiAgentState, EffectDescriptor};
+use crate::systems::{
+    ActorCollisionBounds, AiAgentState, BreakableKind, BreakableObject, BreakableShard,
+    BreakableSource, EffectDescriptor, ModelEffectBasis,
+};
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, nested,
     sound_definition_args, symbol, task_new_args, text, weapon_base_args, write_root,
@@ -1600,12 +1603,12 @@ fn wall_ahead_world(session: &GameplaySession, distance: f64) -> CollisionWorld 
     CollisionWorld::from_boxes(&[wall])
 }
 
-/// Builds flat walls ahead of the player camera carrying one material id.
-fn material_walls_ahead_world(
+/// Builds flat wall triangles ahead of the player camera carrying one material id.
+fn material_wall_triangles(
     session: &GameplaySession,
     distances: &[f64],
     material: i16,
-) -> CollisionWorld {
+) -> Vec<CollisionTriangle> {
     let pose = session.camera_pose();
     let forward = pose.direction.normalized();
     let right = side_direction(forward);
@@ -1635,7 +1638,26 @@ fn material_walls_ahead_world(
         });
     }
 
-    CollisionWorld::from_triangles(triangles)
+    triangles
+}
+
+/// Builds one synthetic session with guaranteed penetration through wood.
+fn penetration_test_session(with_agent: bool) -> (TempDir, GameplaySession) {
+    let options = TestWeapon {
+        penetration_power: 2.0,
+        ..TestWeapon::default()
+    };
+
+    test_session(&options, true, &[], with_agent)
+}
+
+/// Builds flat walls ahead of the player camera carrying one material id.
+fn material_walls_ahead_world(
+    session: &GameplaySession,
+    distances: &[f64],
+    material: i16,
+) -> CollisionWorld {
+    CollisionWorld::from_triangles(material_wall_triangles(session, distances, material))
 }
 
 /// Builds one flat wall ahead of the player camera carrying one material id.
@@ -1918,11 +1940,7 @@ fn player_hitscan_skips_agents_without_loaded_bounds_and_emits_effects() {
 
 #[test]
 fn player_hitscan_penetrates_walls_and_damages_actor_behind() {
-    let options = TestWeapon {
-        penetration_power: 2.0,
-        ..TestWeapon::default()
-    };
-    let (_temp, mut session) = test_session(&options, true, &[], true);
+    let (_temp, mut session) = penetration_test_session(true);
 
     session.set_actor_collision_bounds(actor_bounds_for_ray(&session, 5.0, 0.0, 0.5));
 
@@ -1939,6 +1957,49 @@ fn player_hitscan_penetrates_walls_and_damages_actor_behind() {
         .count();
 
     assert_eq!(decals, 2, "{effects:?}");
+}
+
+#[test]
+fn player_hitscan_breaks_tagged_glass_and_emits_shards() {
+    let (_temp, mut session) = penetration_test_session(false);
+    let pose = session.camera_pose();
+
+    session.set_breakable_objects(vec![BreakableObject {
+        placement_tag: 7,
+        kind: BreakableKind::Glass,
+        source: BreakableSource {
+            raw_task_index: 99,
+            model_instance_index: 0,
+            attachment_path: vec![0],
+            shards: vec![BreakableShard {
+                model_name: "glass_shard_test".to_owned(),
+                local_offset: igix_core::RenderPosition::new(0.0, 0.0, 0.0),
+            }],
+        },
+        position: pose.position,
+        basis: ModelEffectBasis::identity(),
+    }]);
+
+    let mut world = CollisionWorld::new();
+
+    world.add_triangles_tagged(material_wall_triangles(&session, &[3.0], 0), 7);
+
+    let effects = fire_into_world(&mut session, &world);
+
+    assert_eq!(session.broken_world_object_tags(), vec![7]);
+    assert!(session.world_object_destroyed(99, 0, &[0]));
+    assert!(
+        session
+            .effect_model_descriptors()
+            .iter()
+            .any(|descriptor| descriptor.model_name == "glass_shard_test")
+    );
+    assert!(
+        effects
+            .iter()
+            .any(|descriptor| matches!(descriptor, EffectDescriptor::Decal { .. })),
+        "{effects:?}"
+    );
 }
 
 #[test]

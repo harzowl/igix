@@ -865,6 +865,10 @@ impl GameplaySession {
 
         if !melee {
             for (surface_index, surface) in outcome.surfaces.iter().enumerate() {
+                if let Some(placement_tag) = surface.object_tag {
+                    self.break_world_object(placement_tag, surface.point, outcome.direction);
+                }
+
                 let material_effect = surface.material_index.and_then(|index| {
                     self.session_definitions
                         .definitions

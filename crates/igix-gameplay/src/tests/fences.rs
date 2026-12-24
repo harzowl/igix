@@ -3,7 +3,10 @@
 use igix_core::MissionPath;
 
 use crate::GameplaySession;
-use crate::player::{FenceHazard, WorldVector};
+use crate::player::{CollisionTriangle, CollisionWorld, FenceHazard, PlayerInput, WorldVector};
+use crate::systems::{
+    BreakableKind, BreakableObject, BreakableShard, BreakableSource, ModelEffectBasis,
+};
 use crate::tests::fixtures::{
     ScriptCall, build_script, declaration_args, float, player_general_args, task_new_args, text,
     write_root,
@@ -165,4 +168,92 @@ fn fence_geometry_rejects_mismatched_raw_task_and_boundaries() {
     assert!(!fence.contains_point(WorldVector::new(1.4, 1.0, 0.0)));
     assert!(!fence.contains_point(WorldVector::new(0.0, 1.0, 0.31)));
     assert!(!fence.contains_point(WorldVector::new(0.0, 3.1, 0.0)));
+}
+
+/// Builds one tagged wall directly ahead of the player camera.
+fn tagged_wall_ahead(session: &GameplaySession, tag: u32) -> CollisionWorld {
+    let pose = session.camera_pose();
+    let forward = pose.direction.normalized();
+    let right = forward.cross(WorldVector::Y_AXIS).normalized();
+    let up = right.cross(forward).normalized();
+    let center = pose.position.offset_by(forward.scale(2.0));
+    let corner = |side: f64, rise: f64| {
+        center
+            .offset_by(right.scale(side * 4.0))
+            .offset_by(up.scale(rise * 4.0))
+    };
+    let mut world = CollisionWorld::new();
+
+    world.add_triangles_tagged(
+        vec![
+            CollisionTriangle {
+                first: corner(-1.0, -1.0),
+                second: corner(1.0, -1.0),
+                third: corner(1.0, 1.0),
+                material: 0,
+            },
+            CollisionTriangle {
+                first: corner(-1.0, -1.0),
+                second: corner(1.0, 1.0),
+                third: corner(-1.0, 1.0),
+                material: 0,
+            },
+        ],
+        tag,
+    );
+
+    world
+}
+
+/// Builds one breakable fence descriptor matching the synthetic fence task.
+fn breakable_fence(raw_task_index: usize, position: WorldVector) -> BreakableObject {
+    BreakableObject {
+        placement_tag: 9,
+        kind: BreakableKind::Fence,
+        source: BreakableSource {
+            raw_task_index,
+            model_instance_index: 0,
+            attachment_path: Vec::new(),
+            shards: vec![BreakableShard {
+                model_name: "fence_shard_test".to_owned(),
+                local_offset: igix_core::RenderPosition::new(0.0, 0.0, 0.0),
+            }],
+        },
+        position,
+        basis: ModelEffectBasis::identity(),
+    }
+}
+
+#[test]
+fn destroyed_fence_stops_shocking_player_and_emits_shards() {
+    let (_temp, mut session) = fence_session("TRUE");
+    let raw_task_index = session.mission().static_state.fences[0]
+        .header
+        .raw_task_index;
+    let position = session.camera_pose().position;
+
+    session.set_weapon_model_points(std::collections::BTreeMap::from([(1, WorldVector::ZERO)]));
+    session.set_fence_hazards(vec![horizontal_fence(raw_task_index)]);
+    session.set_breakable_objects(vec![breakable_fence(raw_task_index, position)]);
+
+    let world = tagged_wall_ahead(&session, 9);
+    let frame = session
+        .step(
+            &PlayerInput {
+                fire: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &world,
+        )
+        .expect("fence shot tick");
+
+    assert!((frame.player.hud.health - 3.0).abs() < 1.0e-6);
+    assert_eq!(session.broken_world_object_tags(), vec![9]);
+    assert!(
+        session
+            .effect_model_descriptors()
+            .iter()
+            .any(|descriptor| descriptor.model_name == "fence_shard_test")
+    );
 }
