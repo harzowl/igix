@@ -8,10 +8,19 @@ use igix_gameplay::definitions::GameplayDefinitions;
 use crate::breakable::{BreakableKind, BreakableObject, BreakableShard, BreakableSource};
 use crate::effect_model::EffectModelScene;
 use crate::geometry::AxisAlignedBounds;
-use crate::model::{ModelLoad, ModelMesh, ModelPlacement, PlacementKind};
+use crate::material::CullMode;
+use crate::model::{
+    ModelLoad, ModelMesh, ModelMeshSection, ModelPlacement, ModelVertex, PlacementKind,
+};
 
 /// Maximum precomputed shard models generated per breakable source model.
 const MAX_BREAKABLE_SHARDS: usize = 24;
+
+/// Minimum triangle subdivision depth used before shard selection.
+const MIN_SHARD_SUBDIVISION_DEPTH: u32 = 1;
+
+/// Maximum triangle subdivision depth used before shard selection.
+const MAX_SHARD_SUBDIVISION_DEPTH: u32 = 2;
 
 /// Collects breakable glass and fence placements and loads their shard models.
 pub(super) fn collect_breakable_objects(
@@ -78,9 +87,9 @@ fn breakable_kind(
         .then_some(BreakableKind::Glass)
 }
 
-/// One render-mesh triangle selected as a shard source.
+/// One valid source triangle referencing section vertex indices.
 #[derive(Clone, Copy)]
-struct ShardTriangle {
+struct RawShardTriangle {
     /// Source section index.
     section_index: usize,
 
@@ -92,6 +101,22 @@ struct ShardTriangle {
 
     /// Third source vertex index.
     third: u32,
+}
+
+/// One subdivided source triangle carrying interpolated vertices.
+#[derive(Clone, Copy)]
+struct ShardTriangle {
+    /// Source section index.
+    section_index: usize,
+
+    /// First triangle corner vertex.
+    first: ModelVertex,
+
+    /// Second triangle corner vertex.
+    second: ModelVertex,
+
+    /// Third triangle corner vertex.
+    third: ModelVertex,
 }
 
 /// Generates local-space shard effect models from one source model mesh.
@@ -113,22 +138,62 @@ fn generate_shards(mesh: &ModelMesh, effect_models: &mut EffectModelScene) -> Ve
         .collect()
 }
 
-/// Collects valid render triangles with their source section indexes.
+/// Collects subdivided valid render triangles from every mesh section.
 fn collect_shard_triangles(mesh: &ModelMesh) -> Vec<ShardTriangle> {
+    let raw = collect_raw_triangles(mesh);
+
+    if raw.is_empty() {
+        return Vec::new();
+    }
+
+    let depth = shard_subdivision_depth(raw.len());
+    let mut triangles = Vec::new();
+
+    for triangle in raw {
+        let Some(section) = mesh.sections.get(triangle.section_index) else {
+            continue;
+        };
+        let Some(first) = section.vertices.get(triangle.first as usize).copied() else {
+            continue;
+        };
+        let Some(second) = section.vertices.get(triangle.second as usize).copied() else {
+            continue;
+        };
+        let Some(third) = section.vertices.get(triangle.third as usize).copied() else {
+            continue;
+        };
+
+        subdivide_triangle(
+            ShardTriangle {
+                section_index: triangle.section_index,
+                first,
+                second,
+                third,
+            },
+            depth,
+            &mut triangles,
+        );
+    }
+
+    triangles
+}
+
+/// Collects valid render triangles with their source section indexes.
+fn collect_raw_triangles(mesh: &ModelMesh) -> Vec<RawShardTriangle> {
     let mut triangles = Vec::new();
 
     for (section_index, section) in mesh.sections.iter().enumerate() {
-        collect_section_triangles(section_index, section, &mut triangles);
+        collect_raw_section_triangles(section_index, section, &mut triangles);
     }
 
     triangles
 }
 
 /// Appends every valid triangle of one section using its source section index.
-fn collect_section_triangles(
+fn collect_raw_section_triangles(
     section_index: usize,
-    section: &crate::model::ModelMeshSection,
-    triangles: &mut Vec<ShardTriangle>,
+    section: &ModelMeshSection,
+    triangles: &mut Vec<RawShardTriangle>,
 ) {
     for triangle in section.indices.chunks_exact(3) {
         let Some([first, second, third]) = triangle.first_chunk::<3>() else {
@@ -139,13 +204,103 @@ fn collect_section_triangles(
             .iter()
             .all(|index| (*index as usize) < section.vertices.len())
         {
-            triangles.push(ShardTriangle {
+            triangles.push(RawShardTriangle {
                 section_index,
                 first: *first,
                 second: *second,
                 third: *third,
             });
         }
+    }
+}
+
+/// Selects a subdivision depth yielding enough small shard triangles.
+fn shard_subdivision_depth(count: usize) -> u32 {
+    let mut depth = MIN_SHARD_SUBDIVISION_DEPTH;
+
+    while depth < MAX_SHARD_SUBDIVISION_DEPTH
+        && count.saturating_mul(4usize.saturating_pow(depth)) < MAX_BREAKABLE_SHARDS
+    {
+        depth += 1;
+    }
+
+    depth
+}
+
+/// Recursively subdivides one triangle into four smaller triangles.
+fn subdivide_triangle(triangle: ShardTriangle, depth: u32, out: &mut Vec<ShardTriangle>) {
+    if depth == 0 {
+        out.push(triangle);
+
+        return;
+    }
+
+    let first_second = midpoint_vertex(triangle.first, triangle.second);
+    let second_third = midpoint_vertex(triangle.second, triangle.third);
+    let third_first = midpoint_vertex(triangle.third, triangle.first);
+    let section_index = triangle.section_index;
+    let children = [
+        ShardTriangle {
+            section_index,
+            first: triangle.first,
+            second: first_second,
+            third: third_first,
+        },
+        ShardTriangle {
+            section_index,
+            first: first_second,
+            second: triangle.second,
+            third: second_third,
+        },
+        ShardTriangle {
+            section_index,
+            first: third_first,
+            second: second_third,
+            third: triangle.third,
+        },
+        ShardTriangle {
+            section_index,
+            first: first_second,
+            second: second_third,
+            third: third_first,
+        },
+    ];
+
+    for child in children {
+        subdivide_triangle(child, depth - 1, out);
+    }
+}
+
+/// Interpolates one midpoint vertex along a triangle edge.
+fn midpoint_vertex(first: ModelVertex, second: ModelVertex) -> ModelVertex {
+    let mut vertex = first;
+    vertex.position = midpoint_position(first.position, second.position);
+    vertex.uv = midpoint_uv(first.uv, second.uv);
+    vertex.secondary_uv = first
+        .secondary_uv
+        .zip(second.secondary_uv)
+        .map(|(first_uv, second_uv)| midpoint_uv(first_uv, second_uv));
+
+    vertex
+}
+
+/// Computes the midpoint between two vertex positions.
+fn midpoint_position(first: RenderPosition, second: RenderPosition) -> RenderPosition {
+    RenderPosition {
+        x: (first.x + second.x) * 0.5,
+        y: (first.y + second.y) * 0.5,
+        z: (first.z + second.z) * 0.5,
+    }
+}
+
+/// Computes the midpoint between two texture coordinates.
+fn midpoint_uv(
+    first: crate::texture::TextureCoordinate,
+    second: crate::texture::TextureCoordinate,
+) -> crate::texture::TextureCoordinate {
+    crate::texture::TextureCoordinate {
+        u: (first.u + second.u) * 0.5,
+        v: (first.v + second.v) * 0.5,
     }
 }
 
@@ -157,15 +312,7 @@ fn build_shard_model(
     effect_models: &mut EffectModelScene,
 ) -> Option<BreakableShard> {
     let source = mesh.sections.get(triangle.section_index)?;
-    let vertices: Vec<_> = [triangle.first, triangle.second, triangle.third]
-        .into_iter()
-        .filter_map(|index| source.vertices.get(index as usize).cloned())
-        .collect();
-
-    if vertices.len() != 3 {
-        return None;
-    }
-
+    let vertices = vec![triangle.first, triangle.second, triangle.third];
     let centroid = centroid_of(&vertices);
     let shard = centred_shard_section(source, vertices, centroid);
     let model_name = format!("{}__shard_{shard_index:02}", mesh.model_name);
@@ -207,6 +354,7 @@ fn centred_shard_section(
     section.vertices = vertices;
     section.indices = vec![0, 1, 2];
     section.bounds = bounds;
+    section.draw_state.cull = CullMode::None;
 
     CentredShardSection { section, bounds }
 }
@@ -290,34 +438,38 @@ mod tests {
         mesh
     }
 
+    /// Asserts that a shard vertex set is centred on the local origin.
+    fn assert_zero_centroid(vertices: &[ModelVertex]) {
+        let average = vertices.iter().map(|vertex| vertex.position).fold(
+            RenderPosition::new(0.0, 0.0, 0.0),
+            |sum, position| {
+                RenderPosition::new(sum.x + position.x, sum.y + position.y, sum.z + position.z)
+            },
+        );
+
+        assert!(average.x.abs() < 1.0e-6);
+        assert!(average.y.abs() < 1.0e-6);
+        assert!(average.z.abs() < 1.0e-6);
+    }
+
     #[test]
-    fn shard_generation_centres_geometry_and_registers_effect_models() {
+    fn shard_generation_subdivides_and_centres_registered_effect_models() {
         let mesh = triangle_mesh();
         let mut effects = EffectModelScene::default();
         let shards = generate_shards(&mesh, &mut effects);
 
-        assert_eq!(shards.len(), 1);
+        assert_eq!(shards.len(), 16);
         assert!(shards[0].model_name.starts_with("400_15_1__shard_"));
-        assert!((shards[0].local_offset.x - 1.0 / 3.0).abs() < 1.0e-6);
-        assert!((shards[0].local_offset.y - 1.0 / 3.0).abs() < 1.0e-6);
-        assert!((shards[0].local_offset.z - 1.0 / 3.0).abs() < 1.0e-6);
 
-        let shard_mesh = effects
-            .mesh(&shards[0].model_name)
-            .expect("registered shard model");
+        for shard in &shards {
+            let shard_mesh = effects
+                .mesh(&shard.model_name)
+                .expect("registered shard model");
 
-        assert_eq!(shard_mesh.sections.len(), 1);
-        assert_eq!(shard_mesh.sections[0].texture_index, Some(3));
-
-        let average = shard_mesh.sections[0]
-            .vertices
-            .iter()
-            .map(|vertex| vertex.position)
-            .fold(RenderPosition::new(0.0, 0.0, 0.0), |sum, position| {
-                RenderPosition::new(sum.x + position.x, sum.y + position.y, sum.z + position.z)
-            });
-        assert!(average.x.abs() < 1.0e-6);
-        assert!(average.y.abs() < 1.0e-6);
-        assert!(average.z.abs() < 1.0e-6);
+            assert_eq!(shard_mesh.sections.len(), 1);
+            assert_eq!(shard_mesh.sections[0].texture_index, Some(3));
+            assert_eq!(shard_mesh.sections[0].draw_state.cull, CullMode::None);
+            assert_zero_centroid(&shard_mesh.sections[0].vertices);
+        }
     }
 }
