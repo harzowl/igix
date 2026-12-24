@@ -580,3 +580,69 @@ fn effects_advance_uses_real_elapsed_time() {
     effects.advance(0.2);
     assert!(effects.particles.is_empty());
 }
+
+/// Computes the recovered raw smoke heading conjugated into render Y-up axes.
+fn smoke_axis(alpha: f64, gamma: f64) -> WorldVector {
+    let (sa, ca) = alpha.sin_cos();
+    let (sg, cg) = gamma.sin_cos();
+
+    WorldVector::new(sg * sa, ca, cg * sa).normalized()
+}
+
+/// Configures one smoke sample around a fixed recovered heading.
+fn oriented_smoke_config(alpha: f64, gamma: f64, count: usize) -> SmokeConfig {
+    let mut config = sample_smoke_config(count);
+
+    config.smoke_core.alpha = alpha as f32;
+    config.smoke_core.gamma = gamma as f32;
+    config.smoke_core.radius = 0.0;
+    config.smoke_min.min_velocity = 4.5;
+    config.smoke_max.max_velocity = 6.0;
+
+    config
+}
+
+#[test]
+fn smoke_cone_follows_authored_alpha_and_gamma_heading() {
+    let alpha = 1.780_236_f64;
+    let gamma = -0.418_879_f64;
+    let axis = smoke_axis(alpha, gamma);
+    let mut config = oriented_smoke_config(alpha, gamma, 4);
+    let mut effects = EffectRuntime::new();
+
+    config.smoke_max.max_random_angle = 0.0;
+    effects.emit_smoke(7, WorldVector::ZERO, WorldVector::ZERO, &config, 4, 1);
+
+    assert_eq!(effects.particles.len(), 4);
+
+    for particle in &effects.particles {
+        let direction = particle.velocity.normalized();
+
+        assert!((direction.x - axis.x).abs() < 1e-6);
+        assert!((direction.y - axis.y).abs() < 1e-6);
+        assert!((direction.z - axis.z).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn smoke_cone_limits_spread_to_half_the_authored_maximum_angle() {
+    let alpha = 1.780_236_f64;
+    let gamma = -0.418_879_f64;
+    let axis = smoke_axis(alpha, gamma);
+    let max_angle = 0.785_398_f32;
+    let cos_half_angle = f64::from(max_angle * 0.5).cos();
+    let mut config = oriented_smoke_config(alpha, gamma, 256);
+    let mut effects = EffectRuntime::new();
+
+    config.smoke_max.max_random_angle = max_angle;
+    effects.emit_smoke(7, WorldVector::ZERO, WorldVector::ZERO, &config, 256, 2);
+
+    assert_eq!(effects.particles.len(), 256);
+
+    for particle in &effects.particles {
+        let direction = particle.velocity.normalized();
+        let dot = direction.x * axis.x + direction.y * axis.y + direction.z * axis.z;
+
+        assert!(dot >= cos_half_angle - 1e-6, "cone angle exceeded: {dot}");
+    }
+}

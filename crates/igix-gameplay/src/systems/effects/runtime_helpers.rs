@@ -38,7 +38,7 @@ impl SpriteParticle {
         );
         let azimuth = random.next_unit() * std::f64::consts::TAU;
         let spread =
-            (random.next_unit() as f32 * config.smoke_max.max_random_angle.max(0.0)) as f64;
+            ((random.next_unit() - 0.5) as f32 * config.smoke_max.max_random_angle.max(0.0)) as f64;
         let (sin_spread, cos_spread) = spread.sin_cos();
         let velocity = rotate_cone(
             WorldVector::new(
@@ -174,16 +174,21 @@ fn smoke_rotation_speed(config: &SmokeConfig, random: &mut PseudoRandomState) ->
     minimum + range * random.next_unit() as f32
 }
 
-/// Rotates one cone direction by authored alpha/gamma orientation angles.
+/// Rotates one render-local cone direction by authored raw alpha/gamma angles.
+///
+/// Recovered smoke setup builds the raw `Rz(gamma) * Rx(alpha)` basis with the
+/// raw `+Z` axis, then spawns the cone around that direction. Conjugating the
+/// rotation into render Y-up axes applies raw X pitch first and raw Z yaw
+/// second, so the authored angles steer the plume heading as well as pitch.
 fn rotate_cone(direction: WorldVector, alpha: f64, gamma: f64) -> WorldVector {
     let (sa, ca) = alpha.sin_cos();
     let (sg, cg) = gamma.sin_cos();
-    let x = direction.x * cg + direction.z * sg;
-    let z = -direction.x * sg + direction.z * cg;
-    let y = direction.y * ca + x * sa;
-    let x = x * ca - direction.y * sa;
+    let pitched_y = direction.y * ca - direction.z * sa;
+    let pitched_z = direction.y * sa + direction.z * ca;
+    let x = direction.x * cg + pitched_z * sg;
+    let z = -direction.x * sg + pitched_z * cg;
 
-    WorldVector::new(x, y, z).normalized()
+    WorldVector::new(x, pitched_y, z).normalized()
 }
 
 impl SpriteParticle {
