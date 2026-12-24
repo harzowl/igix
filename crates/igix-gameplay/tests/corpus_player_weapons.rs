@@ -8,8 +8,8 @@ use igix_gameplay::player::{CollisionWorld, PlayerInput, PlayerWeaponInput};
 use igix_mission::TaskTree;
 
 use support::player::{
-    ammo_id, fire_once, level_session, level9_throwable_session, select_category, step_cycle,
-    step_weapon, weapon_id,
+    ammo_id, complete_weapon_switch, fire_once, level_session, level9_throwable_session,
+    select_category, step_cycle, step_weapon, weapon_id,
 };
 
 /// Returns the authored weapon-cycle subset owned by the mission player.
@@ -575,11 +575,96 @@ fn retail_player_reload_queues_weapon_switch_until_completion() {
     );
 
     step_default(&mut session);
-    assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
     assert_eq!(
         session.player_action_animation(),
         PlayerActionAnimation::Stand
     );
     step_default(&mut session);
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
+    assert!(session.player_view_model_rotation().x_radians < 0.0);
+    complete_weapon_switch(&mut session);
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, knife);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_player_weapon_switch_plays_nonskippable_holster_and_equip() {
+    let mut session = level_session("location0/level1");
+    let mp5 = weapon_id(&session, "WEAPON_ID_MP5SD");
+    let knife = weapon_id(&session, "WEAPON_ID_KNIFE");
+    let refilled_clip = session.player_weapon().expect("weapon").clip;
+
+    let _ = step_weapon(&mut session, next_weapon_input());
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
+    assert!(session.player_view_model_rotation().x_radians < 0.0);
+
+    let _ = step_weapon(&mut session, next_weapon_input());
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
+    assert_eq!(session.player_weapon().expect("weapon").clip, refilled_clip);
+
+    let mut lower_steps = 0;
+
+    while session.player_weapon().expect("weapon").weapon_id == mp5 && lower_steps < 32 {
+        step_default(&mut session);
+        lower_steps += 1;
+    }
+
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, knife);
+    assert!((session.player_view_model_rotation().x_radians + 0.610_865_24).abs() < 1.0e-5);
+    assert!((session.player_view_model_rotation().z_radians + 0.349_065_87).abs() < 1.0e-5);
+
+    let mut equip_steps = 0;
+
+    while session.player_view_model_rotation().x_radians != 0.0 && equip_steps < 32 {
+        step_default(&mut session);
+        equip_steps += 1;
+    }
+
+    assert!(equip_steps >= 10);
+    assert_eq!(session.player_view_model_rotation().x_radians, 0.0);
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, knife);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn retail_player_weapon_switch_interpolates_smoothly_at_sixty_hz() {
+    let mut session = level_session("location0/level1");
+    let mp5 = weapon_id(&session, "WEAPON_ID_MP5SD");
+    let knife = weapon_id(&session, "WEAPON_ID_KNIFE");
+    let frame = 1.0 / 60.0;
+    let input = next_weapon_input();
+    let world = CollisionWorld::default();
+
+    session
+        .advance(frame, &input, &[], &world)
+        .expect("first frame");
+    assert_eq!(session.player_view_model_rotation().x_radians, 0.0);
+    session
+        .advance(frame, &input, &[], &world)
+        .expect("switch start frame");
+    assert_eq!(session.player_weapon().expect("weapon").weapon_id, mp5);
+
+    let half = session.player_view_model_rotation();
+    assert!((half.x_radians + 0.058_177_643 / 2.0).abs() < 1.0e-5);
+    assert!((half.z_radians + 0.033_244_368 / 2.0).abs() < 1.0e-5);
+
+    session
+        .advance(frame, &PlayerInput::default(), &[], &world)
+        .expect("next frame");
+
+    let full = session.player_view_model_rotation();
+    assert!((full.x_radians + 0.058_177_643).abs() < 1.0e-5);
+    assert!((full.z_radians + 0.033_244_368).abs() < 1.0e-5);
+
+    let mut frames: usize = 0;
+
+    while session.player_view_model_rotation().x_radians != 0.0 && frames < 64 {
+        session
+            .advance(frame, &PlayerInput::default(), &[], &world)
+            .expect("equip frame");
+        frames += 1;
+    }
+
+    assert!((frames + 2).abs_diff(44) <= 1);
     assert_eq!(session.player_weapon().expect("weapon").weapon_id, knife);
 }

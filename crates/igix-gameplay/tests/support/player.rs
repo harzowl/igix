@@ -67,9 +67,9 @@ pub(crate) fn step_weapon(session: &mut GameplaySession, input: PlayerInput) -> 
     session.player_weapon().expect("weapon").weapon_id
 }
 
-/// Steps one loaded category selection and returns the active weapon id.
+/// Steps one loaded category selection and returns the equipped weapon id.
 pub(crate) fn select_category(session: &mut GameplaySession, slot: u8) -> i32 {
-    step_weapon(
+    select_and_complete(
         session,
         PlayerInput {
             weapon: igix_gameplay::player::PlayerWeaponInput {
@@ -81,9 +81,9 @@ pub(crate) fn select_category(session: &mut GameplaySession, slot: u8) -> i32 {
     )
 }
 
-/// Steps one cycle-input selection and returns the active weapon id.
+/// Steps one cycle-input selection and returns the equipped weapon id.
 pub(crate) fn step_cycle(session: &mut GameplaySession, next: bool, previous: bool) -> i32 {
-    step_weapon(
+    select_and_complete(
         session,
         PlayerInput {
             weapon: igix_gameplay::player::PlayerWeaponInput {
@@ -94,6 +94,31 @@ pub(crate) fn step_cycle(session: &mut GameplaySession, next: bool, previous: bo
             ..PlayerInput::default()
         },
     )
+}
+
+/// Applies one selection input, completes holster/equip, and returns weapon id.
+fn select_and_complete(session: &mut GameplaySession, input: PlayerInput) -> i32 {
+    step_weapon(session, input);
+    complete_weapon_switch(session);
+
+    session.player_weapon().expect("weapon").weapon_id
+}
+
+/// Advances neutral ticks until any holster/equip view-model switch completes.
+pub(crate) fn complete_weapon_switch(session: &mut GameplaySession) {
+    for _ in 0..64 {
+        let rotation = session.player_view_model_rotation();
+
+        if rotation.x_radians == 0.0 && rotation.z_radians == 0.0 {
+            return;
+        }
+
+        session
+            .step(&PlayerInput::default(), &[], &CollisionWorld::default())
+            .expect("switch step");
+    }
+
+    panic!("weapon switch animation did not finish");
 }
 
 /// Fires one primary-fire input.
