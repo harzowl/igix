@@ -28,6 +28,10 @@ use crate::systems::{CameraTracking, ObjectCullBound};
 use crate::task_override::DynamicTaskOverrides;
 use crate::task_pose::{DynamicTaskPoses, publish_task_poses};
 
+/// Marker for one spawned additive enemy gun-flame batch.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MuzzleFlashBatch;
+
 /// Marker linking one spawned batch entity to its dynamic placement.
 #[derive(Component, Debug, Clone)]
 pub(crate) struct DynamicSectionLink {
@@ -67,6 +71,9 @@ pub struct CharacterAnimationSelection {
 
     /// Whether to keep the authored/carried transform without gameplay overrides.
     pub lock_transform: bool,
+
+    /// Whether this character's additive gun-flame batches are visible.
+    pub muzzle_flash_visible: bool,
 }
 
 /// Runtime clock and dynamics data used by the per-frame update system.
@@ -103,6 +110,9 @@ pub(crate) struct DynamicSectionQuery {
 
     /// Optional gameplay selection override for character batches.
     pub(crate) selection: Option<&'static CharacterAnimationSelection>,
+
+    /// Present when this batch is an additive enemy gun-flame overlay.
+    pub(crate) muzzle_flash: Option<&'static MuzzleFlashBatch>,
 
     /// Entity visibility controlled by object and container filtering.
     pub(crate) visibility: &'static mut Visibility,
@@ -468,36 +478,49 @@ fn spawn_placement_batch(
         batch_texture,
         spawn.images,
     );
-    let entity = context
-        .commands
-        .spawn((
-            Mesh3d(spawn.mesh.clone()),
-            MeshMaterial3d(material),
-            spawn.transform,
-            Visibility::default(),
-            ObjectCullBound {
-                center: spawn.cull_center,
-                radius: spawn.placement.position.local_radius,
-            },
-            DynamicSectionLink {
-                position: crate::scene::data::DynamicPlacementPosition {
-                    placement_index: spawn.placement.position.placement_index,
-                    raw_task_index: spawn.placement.position.raw_task_index,
-                    is_root: spawn.placement.position.is_root,
-                    local_center: spawn.placement.position.local_center,
-                    local_radius: spawn.placement.position.local_radius,
-                },
-                section_indices: spawn.batch.section_indices.clone(),
-                copy_index: spawn.copy_index,
-            },
-            character_selection(spawn.placement),
-        ))
-        .id();
+    let visibility = if spawn.batch.muzzle_flash {
+        Visibility::Hidden
+    } else {
+        Visibility::default()
+    };
+    let mut entity = context.commands.spawn((
+        Mesh3d(spawn.mesh.clone()),
+        MeshMaterial3d(material),
+        spawn.transform,
+        visibility,
+        ObjectCullBound {
+            center: spawn.cull_center,
+            radius: spawn.placement.position.local_radius,
+        },
+        dynamic_section_link(spawn),
+        character_selection(spawn.placement),
+    ));
+
+    if spawn.batch.muzzle_flash {
+        entity.insert(MuzzleFlashBatch);
+    }
+
+    let entity = entity.id();
 
     if batch_state.blend == BlendMode::AlphaBlend
         && let Some(init) = context.sprite_batch_init(spawn.mesh.clone(), entity, true)
     {
         sprites.push(init);
+    }
+}
+
+/// Builds the spawned section link copying one dynamic batch plan's identity.
+fn dynamic_section_link(spawn: &DynamicBatchSpawn<'_>) -> DynamicSectionLink {
+    DynamicSectionLink {
+        position: crate::scene::data::DynamicPlacementPosition {
+            placement_index: spawn.placement.position.placement_index,
+            raw_task_index: spawn.placement.position.raw_task_index,
+            is_root: spawn.placement.position.is_root,
+            local_center: spawn.placement.position.local_center,
+            local_radius: spawn.placement.position.local_radius,
+        },
+        section_indices: spawn.batch.section_indices.clone(),
+        copy_index: spawn.copy_index,
     }
 }
 
@@ -512,6 +535,7 @@ fn character_selection(placement: &DynamicPlacementPlan) -> CharacterAnimationSe
         clip_time: None,
         apply_root_motion: false,
         lock_transform: false,
+        muzzle_flash_visible: false,
     }
 }
 

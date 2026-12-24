@@ -2,7 +2,9 @@
 
 use bevy::math::Vec3;
 use bevy::mesh::Mesh;
-use igix_world::{BlendMode, MaterialDrawState, ModelMesh, ModelMeshSection, ModelPlacement};
+use igix_world::{
+    BlendMode, MaterialDrawState, ModelMesh, ModelMeshSection, ModelPlacement, PlacementKind,
+};
 
 use crate::scene::build::batch::{self, BatchBuilder};
 use crate::scene::build::images::TextureTable;
@@ -18,6 +20,9 @@ struct LocalBatchBuilder {
 
     /// Model section indices concatenated into this batch.
     section_indices: Vec<usize>,
+
+    /// Whether this batch is an additive enemy gun-flame overlay.
+    muzzle_flash: bool,
 
     /// Vertex and index buffers for concatenated sections.
     builder: BatchBuilder,
@@ -107,8 +112,16 @@ impl LocalBatchGeometry {
             else {
                 continue;
             };
-            let batch_index =
-                find_or_create_batch(&mut batches, binding.state, binding.lightmapped);
+            let muzzle_flash = placement.is_some_and(|value| {
+                value.kind == PlacementKind::EnemyWeapon
+                    && section.draw_state.blend == BlendMode::Additive
+            });
+            let batch_index = find_or_create_batch(
+                &mut batches,
+                binding.state,
+                binding.lightmapped,
+                muzzle_flash,
+            );
 
             append_local_section(&mut batches[batch_index], placement, section, &binding);
             batches[batch_index].section_indices.push(section_index);
@@ -147,13 +160,15 @@ fn find_or_create_batch(
     batches: &mut Vec<LocalBatchBuilder>,
     state: MaterialDrawState,
     lightmapped: bool,
+    muzzle_flash: bool,
 ) -> usize {
     let sprite = state.blend == BlendMode::AlphaBlend;
 
-    if let Some(index) = batches
-        .iter()
-        .position(|batch| batch.state == state && (sprite || batch.lightmapped == lightmapped))
-    {
+    if let Some(index) = batches.iter().position(|batch| {
+        batch.state == state
+            && (sprite || batch.lightmapped == lightmapped)
+            && batch.muzzle_flash == muzzle_flash
+    }) {
         return index;
     }
 
@@ -163,6 +178,7 @@ fn find_or_create_batch(
         state,
         lightmapped,
         section_indices: Vec::new(),
+        muzzle_flash,
         builder: BatchBuilder::new(state, lightmapped),
     });
 
@@ -188,6 +204,7 @@ fn finish_batches(
             section_indices: batch.section_indices,
             lightmapped: batch.lightmapped,
             state: batch.state,
+            muzzle_flash: batch.muzzle_flash,
         });
     }
 

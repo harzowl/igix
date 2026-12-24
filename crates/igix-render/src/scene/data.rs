@@ -309,6 +309,9 @@ pub(crate) struct DynamicBatchPlan {
 
     /// Legacy draw state controlling blend, culling, depth and alpha test.
     pub state: MaterialDrawState,
+
+    /// Whether this batch is an additive enemy gun-flame overlay hidden unless firing.
+    pub muzzle_flash: bool,
 }
 
 /// Convert one render-local model centre point to a Bevy vector.

@@ -147,4 +147,10 @@ fn sync_character_selection(
     if selection.lock_transform != cutscene_active {
         selection.lock_transform = cutscene_active;
     }
+
+    let muzzle_flash_visible = !cutscene_active && agent.muzzle_flash_visible();
+
+    if selection.muzzle_flash_visible != muzzle_flash_visible {
+        selection.muzzle_flash_visible = muzzle_flash_visible;
+    }
 }

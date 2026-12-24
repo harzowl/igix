@@ -23,7 +23,11 @@ pub(crate) fn apply_dynamic_updates(
         else {
             continue;
         };
-        let visible = !hidden_indices.contains(&section.link.position.placement_index);
+        let firing_flash = section
+            .selection
+            .is_none_or(|selection| selection.muzzle_flash_visible);
+        let visible = !hidden_indices.contains(&section.link.position.placement_index)
+            && (section.muzzle_flash.is_none() || firing_flash);
 
         let target = DynamicLinkTarget::new(
             section.mesh,
