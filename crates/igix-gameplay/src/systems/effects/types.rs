@@ -184,6 +184,31 @@ pub struct ImpactDecal {
     pub scale: f32,
 }
 
+/// One transient authored-model fragment spawned by a material impact burst.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImpactFragment {
+    /// Authored material effect model stem.
+    pub model_name: String,
+
+    /// Current world position in metres.
+    pub position: WorldVector,
+
+    /// Velocity in metres per second.
+    pub velocity: WorldVector,
+
+    /// Current model orientation basis.
+    pub orientation: ModelEffectBasis,
+
+    /// Remaining model scale factor authored by `Fragment`.
+    pub scale: f32,
+
+    /// Decaying Euler rotation angles in radians.
+    pub spin_angles: WorldVector,
+
+    /// Remaining update ticks before the `Fragment` task is destroyed.
+    pub remaining_ticks: u32,
+}
+
 /// Orthonormal model axis basis carried by transient model effect descriptors.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ModelEffectBasis {
@@ -235,10 +260,16 @@ impl ModelEffectBasis {
     /// Builds a basis rotated by Euler angles expressed in degrees.
     #[must_use]
     pub fn rotated(self, x: f64, y: f64, z: f64) -> Self {
+        self.rotated_radians(x.to_radians(), y.to_radians(), z.to_radians())
+    }
+
+    /// Builds a basis rotated by Euler angles expressed in radians.
+    #[must_use]
+    pub fn rotated_radians(self, x: f64, y: f64, z: f64) -> Self {
         Self {
-            right: rotate_euler_degrees(self.right, x, y, z),
-            up: rotate_euler_degrees(self.up, x, y, z),
-            back: rotate_euler_degrees(self.back, x, y, z),
+            right: rotate_euler_radians(self.right, x, y, z),
+            up: rotate_euler_radians(self.up, x, y, z),
+            back: rotate_euler_radians(self.back, x, y, z),
         }
     }
 
@@ -252,11 +283,11 @@ impl ModelEffectBasis {
     }
 }
 
-/// Rotates one vector by Euler degrees in X, Y, Z order.
-fn rotate_euler_degrees(value: WorldVector, x: f64, y: f64, z: f64) -> WorldVector {
-    let (sin_x, cos_x) = x.to_radians().sin_cos();
-    let (sin_y, cos_y) = y.to_radians().sin_cos();
-    let (sin_z, cos_z) = z.to_radians().sin_cos();
+/// Rotates one vector by Euler radians in X, Y, Z order.
+fn rotate_euler_radians(value: WorldVector, x: f64, y: f64, z: f64) -> WorldVector {
+    let (sin_x, cos_x) = x.sin_cos();
+    let (sin_y, cos_y) = y.sin_cos();
+    let (sin_z, cos_z) = z.sin_cos();
     let y1 = value.y * cos_x - value.z * sin_x;
     let z1 = value.y * sin_x + value.z * cos_x;
     let x2 = value.x * cos_y + z1 * sin_y;
@@ -278,6 +309,9 @@ pub struct ModelEffectDescriptor {
 
     /// World-space model axis basis.
     pub basis: ModelEffectBasis,
+
+    /// Uniform model scale factor.
+    pub scale: f32,
 }
 
 /// Current, base and growth values for one sprite billboard.

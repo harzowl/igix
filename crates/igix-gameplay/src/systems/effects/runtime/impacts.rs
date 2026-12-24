@@ -9,7 +9,8 @@ use super::super::config::{
     EffectSprite, ExplosionConfig, PARTICLE_MIN_SCREEN_HALF_PIXELS, SmokeFadeMode,
 };
 use super::super::types::{
-    ImpactDecal, SpriteParticle, SpriteParticleAlphaState, SpriteParticleTimingState,
+    ImpactDecal, ImpactFragment, ModelEffectBasis, ModelEffectDescriptor, SpriteParticle,
+    SpriteParticleAlphaState, SpriteParticleTimingState,
 };
 use super::EffectRuntime;
 use crate::random::PseudoRandomState;
@@ -68,29 +69,70 @@ const IMPACT_BURST_RADIUS_METRES: f32 = 2048.0 / 4096.0;
 /// Recovered secondary Explosion0 falloff parameter (`0x46a00000` raw = 5 m).
 const IMPACT_BURST_FALLOFF_METRES: f32 = 20480.0 / 4096.0;
 
+/// Recovered `Fragment` task lifetime from the inherited container reference (`0x2d`).
+const IMPACT_FRAGMENT_LIFETIME_TICKS: u32 = 0x2d;
+
+/// Recovered `Explosion0` fragment task uniform model scale (`204.8 * 2 / 4096`).
+const IMPACT_FRAGMENT_SCALE: f32 = 0.1;
+
+/// Recovered fragment minimum velocity in raw units per 30 Hz tick.
+const IMPACT_FRAGMENT_SPEED_MIN_RAW: f64 = 340.0;
+
+/// Recovered fragment velocity span in raw units per 30 Hz tick.
+const IMPACT_FRAGMENT_SPEED_RANGE_RAW: f64 = 340.0;
+
+/// Recovered fragment velocity damping per 30 Hz tick (`0.98`).
+const IMPACT_FRAGMENT_DAMPING: f64 = 0.98;
+
+/// Recovered fragment burst spin-angle decay per 30 Hz tick (`0.99`).
+const IMPACT_FRAGMENT_SPIN_DECAY: f64 = 0.99;
+
+/// Recovered fragment cone half-angle (`0x3f060a92` rad = 30 degrees).
+const IMPACT_FRAGMENT_CONE_HALF_ANGLE: f64 = 0.523_598_790_168_762_2;
+
+/// Recovered `Explosion0` fragment gravity scale (`2048 * (0.9 / 4096)`).
+const IMPACT_FRAGMENT_GRAVITY_SCALE: f64 = 0.45;
+
+/// Recovered engine gravity raw units per tick squared (`0x4232674f`).
+const ENGINE_GRAVITY_RAW_PER_TICK_SQUARED: f64 = 44.600_887_298_583_984;
+
+/// Conversion from raw units per tick to metres per second.
+const FRAGMENT_RAW_SPEED_TO_MPS: f64 = 30.0 / 4096.0;
+
+/// Conversion from raw units per tick squared to metres per second squared.
+const FRAGMENT_RAW_ACCEL_TO_MPS2: f64 = 900.0 / 4096.0;
+
 impl EffectRuntime {
-    /// Spawns one material-driven decal, dust burst and secondary explosion.
+    /// Spawns one material-driven decal, dust burst, fragment burst and secondary explosion.
     pub fn spawn_material_impact(
         &mut self,
         position: WorldVector,
         normal: WorldVector,
+        direction: WorldVector,
         effect: &MaterialImpactEffect,
     ) {
-        if !effect.decal_texture.trim().is_empty() && effect.decal_scale > 0.0 {
+        let texture = resolved_decal_texture(effect);
+
+        if !texture.is_empty() && effect.decal_scale > 0.0 {
             self.decals.push(ImpactDecal {
                 position,
                 normal,
-                texture: effect.decal_texture.clone(),
+                texture: texture.to_owned(),
                 scale: effect.decal_scale,
             });
         }
 
-        if effect.dust_enabled {
-            self.spawn_impact_dust(position, normal);
+        if effect.secondary_explosion_enabled {
+            self.spawn_secondary_impact_burst(
+                position,
+                normal,
+                direction,
+                effect.effect_resource.trim(),
+            );
         }
 
-        if effect.secondary_explosion_enabled {
-            self.spawn_secondary_impact_burst(position);
+        if effect.dust_enabled {
+            self.spawn_impact_dust(position, normal);
         }
     }
 
@@ -129,24 +171,117 @@ impl EffectRuntime {
         ));
     }
 
-    /// Spawns the recovered secondary Explosion0 burst gated by an impact block flag.
-    fn spawn_secondary_impact_burst(&mut self, position: WorldVector) {
+    /// Spawns the recovered secondary Explosion0 burst and authored model fragments.
+    fn spawn_secondary_impact_burst(
+        &mut self,
+        position: WorldVector,
+        normal: WorldVector,
+        direction: WorldVector,
+        model_name: &str,
+    ) {
         let mut random = impact_random(self.serial);
 
         self.serial = self.serial.wrapping_add(1);
 
+        let fragment_count = random.bounded(3) + 2;
         let config = ExplosionConfig {
             tuning: crate::flow::types_effects::ExplosionTuning {
                 radius: IMPACT_BURST_RADIUS_METRES,
                 falloff_radius: IMPACT_BURST_FALLOFF_METRES,
                 damage_scale: 0.0,
                 sound_name: String::new(),
-                fragments: random.bounded(3) + 2,
+                fragments: fragment_count,
                 fireballs: 0,
             },
         };
 
         self.spawn_explosion(position, &config);
+
+        if !model_name.is_empty() {
+            self.spawn_impact_fragments(
+                position,
+                normal,
+                direction,
+                model_name,
+                fragment_count,
+                &mut random,
+            );
+        }
+    }
+
+    /// Spawns recovered `Fragment` model instances for one material impact burst.
+    fn spawn_impact_fragments(
+        &mut self,
+        position: WorldVector,
+        normal: WorldVector,
+        direction: WorldVector,
+        model_name: &str,
+        count: u32,
+        random: &mut PseudoRandomState,
+    ) {
+        let outgoing = reflected_direction(direction, normal);
+        let spin_angles =
+            WorldVector::new(random.next_unit(), random.next_unit(), random.next_unit());
+
+        for _ in 0..count {
+            let raw_speed = IMPACT_FRAGMENT_SPEED_MIN_RAW
+                + IMPACT_FRAGMENT_SPEED_RANGE_RAW * random.next_unit();
+            let speed = raw_speed * FRAGMENT_RAW_SPEED_TO_MPS;
+            let orientation = ModelEffectBasis::identity().rotated_radians(
+                random.next_unit() * std::f64::consts::TAU,
+                random.next_unit() * std::f64::consts::TAU,
+                random.next_unit() * std::f64::consts::TAU,
+            );
+            let velocity = fragment_direction(outgoing, random).scale(speed);
+
+            self.fragments.push(ImpactFragment {
+                model_name: model_name.to_owned(),
+                position,
+                velocity,
+                orientation,
+                scale: IMPACT_FRAGMENT_SCALE,
+                spin_angles,
+                remaining_ticks: IMPACT_FRAGMENT_LIFETIME_TICKS,
+            });
+        }
+    }
+
+    /// Advances the authored fragment burst and publishes transient model descriptors.
+    pub fn advance_impact_fragments(&mut self, delta_seconds: f64) {
+        if self.fragments.is_empty() {
+            self.fragment_tick_remainder = 0.0;
+
+            return;
+        }
+
+        self.fragment_tick_remainder += delta_seconds * 30.0;
+
+        let ticks = self.fragment_tick_remainder.floor() as u32;
+
+        self.fragment_tick_remainder -= f64::from(ticks);
+
+        for _ in 0..ticks {
+            for fragment in &mut self.fragments {
+                step_impact_fragment(fragment);
+            }
+
+            self.fragments
+                .retain(|fragment| fragment.remaining_ticks > 0);
+        }
+    }
+
+    /// Builds renderer-facing descriptors for active material impact fragments.
+    #[must_use]
+    pub fn fragment_model_descriptors(&self) -> Vec<ModelEffectDescriptor> {
+        self.fragments
+            .iter()
+            .map(|fragment| ModelEffectDescriptor {
+                model_name: fragment.model_name.clone(),
+                position: fragment.position,
+                basis: fragment.orientation,
+                scale: fragment.scale,
+            })
+            .collect()
     }
 
     /// Spawns the authored material decal for a non-surface target hit.
@@ -162,17 +297,97 @@ impl EffectRuntime {
             return;
         };
 
-        if effect.decal_texture.trim().is_empty() || effect.decal_scale <= 0.0 {
+        let texture = resolved_decal_texture(effect);
+
+        if texture.is_empty() || effect.decal_scale <= 0.0 {
             return;
         }
 
         self.decals.push(ImpactDecal {
             position,
             normal: WorldVector::vertical(1.0),
-            texture: effect.decal_texture.clone(),
+            texture: texture.to_owned(),
             scale: effect.decal_scale,
         });
     }
+}
+
+/// Resolves the final surface-miss impact texture from a material block.
+fn resolved_decal_texture(effect: &MaterialImpactEffect) -> &str {
+    let secondary = effect.secondary_texture.trim();
+
+    if secondary.is_empty() {
+        effect.decal_texture.trim()
+    } else {
+        secondary
+    }
+}
+
+/// Reflects an incoming shot direction about one surface normal.
+fn reflected_direction(incoming: WorldVector, normal: WorldVector) -> WorldVector {
+    let normal = normal.normalized();
+    let incoming = incoming.normalized();
+
+    if normal.length() <= f64::EPSILON {
+        return incoming;
+    }
+
+    if incoming.length() <= f64::EPSILON {
+        return normal;
+    }
+
+    incoming
+        .offset_by(normal.scale(-2.0 * incoming.dot(normal)))
+        .normalized()
+}
+
+/// Samples one fragment direction inside the recovered impact cone.
+fn fragment_direction(outgoing: WorldVector, random: &mut PseudoRandomState) -> WorldVector {
+    let axis = if outgoing.length() <= f64::EPSILON {
+        WorldVector::Y_AXIS
+    } else {
+        outgoing
+    };
+    let helper = if axis.y.abs() < 0.9 {
+        WorldVector::Y_AXIS
+    } else {
+        WorldVector::Z_AXIS
+    };
+    let right = axis.cross(helper).normalized();
+    let up = right.cross(axis).normalized();
+    let azimuth = random.next_unit() * std::f64::consts::TAU;
+    let tilt = random.next_unit() * IMPACT_FRAGMENT_CONE_HALF_ANGLE;
+    let side = right
+        .scale(azimuth.cos() * tilt.sin())
+        .offset_by(up.scale(azimuth.sin() * tilt.sin()));
+
+    axis.scale(tilt.cos()).offset_by(side).normalized()
+}
+
+/// Advances one recovered simulation tick of a material impact fragment.
+fn step_impact_fragment(fragment: &mut ImpactFragment) {
+    if fragment.remaining_ticks == 0 {
+        return;
+    }
+
+    let gravity_per_tick = IMPACT_FRAGMENT_GRAVITY_SCALE
+        * ENGINE_GRAVITY_RAW_PER_TICK_SQUARED
+        * IMPACT_FRAGMENT_DAMPING
+        * FRAGMENT_RAW_ACCEL_TO_MPS2
+        / 30.0;
+
+    fragment.remaining_ticks -= 1;
+    fragment.velocity = fragment.velocity.scale(IMPACT_FRAGMENT_DAMPING);
+    fragment.velocity.y -= gravity_per_tick;
+    fragment.position = fragment
+        .position
+        .offset_by(fragment.velocity.scale(1.0 / 30.0));
+    fragment.spin_angles = fragment.spin_angles.scale(IMPACT_FRAGMENT_SPIN_DECAY);
+    fragment.orientation = fragment.orientation.rotated_radians(
+        fragment.spin_angles.x,
+        fragment.spin_angles.y,
+        fragment.spin_angles.z,
+    );
 }
 
 /// Seeds one deterministic impact random stream from the effect serial.

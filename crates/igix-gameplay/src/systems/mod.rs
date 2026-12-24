@@ -40,9 +40,10 @@ pub use combat::{
 };
 pub use effects::{
     EFFECT_SPRITES, EffectDescriptor, EffectRuntime, EffectSprite, ExplosionBurst,
-    ExplosionBurstTiming, ExplosionConfig, ImpactDecal, MissileTrailConfig, ModelEffectBasis,
-    ModelEffectDescriptor, RECOVERED_FIREBALL_LIFETIME_TICKS, RECOVERED_TRACER_VISIBLE_TICKS,
-    ShotTracer, SmokeConfig, SmokeFadeMode, SpriteParticle, SpriteSizeState,
+    ExplosionBurstTiming, ExplosionConfig, ImpactDecal, ImpactFragment, MissileTrailConfig,
+    ModelEffectBasis, ModelEffectDescriptor, RECOVERED_FIREBALL_LIFETIME_TICKS,
+    RECOVERED_TRACER_VISIBLE_TICKS, ShotTracer, SmokeConfig, SmokeFadeMode, SpriteParticle,
+    SpriteSizeState,
 };
 pub(crate) use grenade_body::GrenadeBodyState;
 pub use navigation::{

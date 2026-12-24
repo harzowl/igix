@@ -12,7 +12,8 @@ use super::config::{
 };
 use super::runtime_helpers::{advance_effect_clock, advance_tracers};
 use super::types::{
-    EffectDescriptor, ExplosionBurst, ExplosionBurstTiming, ImpactDecal, ShotTracer, SpriteParticle,
+    EffectDescriptor, ExplosionBurst, ExplosionBurstTiming, ImpactDecal, ImpactFragment,
+    ShotTracer, SpriteParticle,
 };
 use crate::player::WorldVector;
 use crate::random::PseudoRandomState;
@@ -33,6 +34,12 @@ pub struct EffectRuntime {
 
     /// Active material decals.
     pub decals: Vec<ImpactDecal>,
+
+    /// Active material impact debris model fragments.
+    pub fragments: Vec<ImpactFragment>,
+
+    /// Fractional 30 Hz tick accumulator for impact fragment simulation.
+    fragment_tick_remainder: f64,
 
     /// Monotonic serial used for deterministic effect randomness.
     pub serial: u64,
@@ -341,6 +348,7 @@ impl EffectRuntime {
             .retain(|explosion| explosion.timing.age_ticks < explosion.timing.duration_ticks);
 
         advance_tracers(&mut self.tracers, tick_delta);
+        self.advance_impact_fragments(delta_seconds);
     }
 
     /// Removes particles whose integer lifetime has elapsed.
