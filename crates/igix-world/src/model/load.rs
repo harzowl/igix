@@ -366,7 +366,7 @@ fn load_effect_models(
     Ok(())
 }
 
-/// Collects authored effect model stems from loaded weapon definitions.
+/// Collects authored effect model stems from weapons and material impacts.
 fn effect_model_names(definitions: &GameplayDefinitions) -> Vec<String> {
     let mut names = Vec::new();
 
@@ -377,6 +377,30 @@ fn effect_model_names(definitions: &GameplayDefinitions) -> Vec<String> {
 
         if let Some(name) = m203_model_name(weapon) {
             names.push(name.to_owned());
+        }
+    }
+
+    names.extend(material_impact_model_names(definitions));
+
+    names
+}
+
+/// Collects non-empty material impact fragment model stems.
+fn material_impact_model_names(definitions: &GameplayDefinitions) -> Vec<String> {
+    let mut names = Vec::new();
+
+    for material in &definitions.materials {
+        let blocks = [
+            &material.game_material.primary_impact,
+            &material.game_material.secondary_impact,
+        ];
+
+        for block in blocks {
+            let name = block.effect_resource.trim();
+
+            if !name.is_empty() {
+                names.push(name.to_owned());
+            }
         }
     }
 

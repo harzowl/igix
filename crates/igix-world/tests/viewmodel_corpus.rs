@@ -104,7 +104,15 @@ fn view_model_loads_selectable_cycle_weapon_variants() {
 fn world_loads_transient_weapon_effect_models_and_gun_model_points() {
     let scene = support::world_scene("location0/level4");
 
-    for model_name in ["113_01_1", "109_03_1", "108_05_1"] {
+    for model_name in [
+        "113_01_1",
+        "109_03_1",
+        "108_05_1",
+        "1009_01_1",
+        "1011_01_1",
+        "1012_01_1",
+        "1013_01_1",
+    ] {
         let model = scene
             .presentation
             .effect_models
