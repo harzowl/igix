@@ -173,7 +173,7 @@ pub struct MaterialImpactEffect {
     /// Material display name such as `Concrete`.
     pub material_name: String,
 
-    /// Selected decal texture resource name.
+    /// Selected primary decal texture resource name.
     pub decal_texture: String,
 
     /// Selected decal scale in metres.
@@ -182,7 +182,7 @@ pub struct MaterialImpactEffect {
     /// Selected secondary dent/spall texture resource name.
     pub secondary_texture: String,
 
-    /// Selected material effect/particle resource name.
+    /// Selected material fragment effect model name.
     pub effect_resource: String,
 
     /// Selected impact sound sample/definition name when the slot is non-empty.
@@ -356,6 +356,28 @@ impl MaterialDefinition {
             &self.game_material.primary_impact
         };
 
+        self.effect_from_block(block, passed_through, selector)
+    }
+
+    /// Resolves the front or back surface impact block for one ray hit.
+    #[must_use]
+    pub fn surface_impact_effect(&self, back_face: bool, selector: u64) -> MaterialImpactEffect {
+        let block = if back_face {
+            &self.game_material.secondary_impact
+        } else {
+            &self.game_material.primary_impact
+        };
+
+        self.effect_from_block(block, false, selector)
+    }
+
+    /// Builds one resolved effect from an authored impact parameter block.
+    fn effect_from_block(
+        &self,
+        block: &MaterialImpactBlock,
+        passed_through: bool,
+        selector: u64,
+    ) -> MaterialImpactEffect {
         MaterialImpactEffect {
             material_index: self.index,
             material_name: self.game_material.spec.name.clone(),

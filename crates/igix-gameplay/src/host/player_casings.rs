@@ -79,6 +79,7 @@ impl PlayerCasing {
             model_name: self.model_name.clone(),
             position: self.position,
             basis: self.orientation,
+            scale: 1.0,
         }
     }
 }

@@ -332,6 +332,7 @@ impl GameplaySession {
         let mut descriptors = self.casing_model_descriptors();
 
         descriptors.extend(self.m203_model_descriptors());
+        descriptors.extend(self.session_effects.effects.fragment_model_descriptors());
 
         descriptors
     }

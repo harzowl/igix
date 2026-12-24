@@ -162,6 +162,9 @@ pub struct HitOutcome {
 
     /// World-space surface normal of the hit, when available.
     pub normal: WorldVector,
+
+    /// Normalized ray direction in world space.
+    pub direction: WorldVector,
 }
 
 impl WeaponRuntime {
@@ -337,6 +340,7 @@ impl HitOutcome {
             world_hit,
             point,
             normal,
+            direction,
         }
     }
 }

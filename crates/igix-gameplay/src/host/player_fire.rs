@@ -852,17 +852,19 @@ impl GameplaySession {
 
         let Some(target_id) = outcome.target else {
             if outcome.world_hit {
+                let back_face = outcome.direction.dot(outcome.normal) >= 0.0;
                 let material_effect = outcome.material_index.and_then(|index| {
                     self.session_definitions
                         .definitions
                         .material_by_index(index as i32)
-                        .map(|material| material.impact_effect(outcome.penetrated, shot_selector))
+                        .map(|material| material.surface_impact_effect(back_face, shot_selector))
                 });
 
                 if let Some(effect) = &material_effect {
                     self.session_effects.effects.spawn_material_impact(
                         outcome.point,
                         outcome.normal,
+                        outcome.direction,
                         effect,
                     );
                     self.queue_effect_sound(
@@ -890,7 +892,7 @@ impl GameplaySession {
             .session_definitions
             .definitions
             .material_by_name("Flesh")
-            .map(|material| material.impact_effect(false, shot_selector));
+            .map(|material| material.surface_impact_effect(false, shot_selector));
 
         self.session_effects
             .effects
