@@ -1,15 +1,30 @@
 # Crate graph
 
-This is the workspace graph settled by [issue #12](https://github.com/harzowl/igix/issues/12), updated for the shared `keel` configuration standard from [issue #16](https://github.com/harzowl/igix/issues/16) and the shared workspace checks from [issue #302](https://github.com/harzowl/igix/issues/302). It implements [ADR 0005](../adr/0005-crate-graph-and-facade.md).
+- Workspace graph settled by [issue #12](https://github.com/harzowl/igix/issues/12).
+- Shared `keel` config standard update: [issue #16](https://github.com/harzowl/igix/issues/16).
+- Shared workspace check update: [issue #302](https://github.com/harzowl/igix/issues/302).
+- It implements [ADR 0005](../adr/0005-crate-graph-and-facade.md).
 
-Package naming, facade layout, structural dependency direction, Bevy/wgpu ownership and metadata inheritance are enforced by the shared workspace checks configured in [`xtask.toml`](../../xtask.toml); see [`docs/keel/rules/rust/workspace.md`](../keel/rules/rust/workspace.md). This page records the architectural graph and the review policy that checks cannot decide.
+- Workspace checks in [`xtask.toml`](../../xtask.toml) enforce package naming and facade layout.
+- They also enforce dependency direction, Bevy/wgpu ownership and metadata inheritance.
+- See [`docs/keel/rules/rust/workspace.md`](../keel/rules/rust/workspace.md).
+- This page records the architectural graph and the review policy that checks cannot decide.
 
 ## Rules
 
-- A crate exists when a subsystem has its own public vocabulary, its own dependency edge, or owns one middleware dependency. No helper-only crates and no empty skeleton crates; whether a package holds substantive production code stays a review judgment alongside the shared non-empty crate check.
-- Format crates own parsing and containers only; game logic, world assembly, renderer behavior and Bevy stay out of them.
-- Package creation follows first real code: a crate appears in the workspace and facade when its first parser, type, contract or integration code lands. Future crates follow the same naming families and appear only when their contracts land.
-- Settings use the shared `keel-tools` configuration schema from `docs/keel/helpers/rust/keel-tools`; IGIX owns only the application settings schema in `igix-settings`, not a local config framework.
+- A crate exists with its own public vocabulary, dependency edge or one middleware dependency.
+- No helper-only crates and no empty skeleton crates.
+- Whether a package holds substantive production code stays a review judgment.
+- This sits alongside the shared non-empty crate check.
+- Format crates own parsing and containers only.
+- Game logic, world assembly, renderer behavior and Bevy stay out of them.
+- Package creation follows first real code: a crate appears when its first real code lands.
+- That means the first parser, type, contract or integration code.
+- Future crates follow the same naming families and appear only when contracts land.
+- Settings use the shared `keel-tools` configuration schema.
+- That schema lives in `docs/keel/helpers/rust/keel-tools`.
+- IGIX owns only the application settings schema in `igix-settings`.
+- IGIX does not keep a local config framework.
 
 ## Current graph
 
@@ -38,18 +53,37 @@ Package naming, facade layout, structural dependency direction, Bevy/wgpu owners
 | Dev           | `igix-test-support`    | `crates/igix-test-support`    | Shared synthetic fixture builders and opt-in retail-corpus harness; never game assets                                                                                             | `bon`, `igix-core`                                                                                                                                                                       |
 | Dev           | `xtask`                | `xtask`                       | Shared repository checks, generated configuration-reference write/check and mission declaration spellings                                                                         | `keel-checks`, `igix-mission`, `igix-settings`                                                                                                                                           |
 
-Dev-only edges add `igix-test-support`, format fixture use of `igix-formats-ilff`, and external test utilities (`tempfile`, `temp-env`, `serial_test`) where tests need them; they do not change the production graph.
+- Dev-only edges add `igix-test-support` and format fixture use of `igix-formats-ilff`.
+- They also add external test utilities (`tempfile`, `temp-env`, `serial_test`) where needed.
+- They do not change the production graph.
 
-No dedicated `igix-diagnostics` crate is created now. Shared diagnostic vocabulary starts in `igix-core`, with host logging/diagnostics at the host edge until a real reusable subsystem justifies a crate. Python `tools/parity` is the parity-ledger checker, not a Rust crate.
+- No dedicated `igix-diagnostics` crate is created now.
+- Shared diagnostic vocabulary starts in `igix-core`.
+- Host logging/diagnostics sits at the host edge until a real subsystem justifies a crate.
+- Python `tools/parity` is the parity-ledger checker, not a Rust crate.
 
 ## Facade layout and Bevy boundary
 
-- `crates/igix` re-exports `core`, `settings`, `assets`, `qvm`, `mission`, `gameplay`, `world`, `render`, `host`, and a `formats` module with `ilff`, `ilsf`, `loop_tex`, `mef`, `mtp`, `terrain` and `qvm`.
-- The LOOP format crate is `igix-formats-loop`; the facade module is `igix::formats::loop_tex` because `loop` is a Rust keyword.
-- The facade re-exports `igix-assets` as `igix::assets`, `igix-qvm` as `igix::qvm` and `igix-mission` as `igix::mission` alongside the format modules.
-- The facade contains re-exports only and does not import Bevy types itself; re-exporting `render` and `host` means the full facade transitively carries Bevy while format, data, world and game-logic crates stay Bevy-free.
-- `igix-world` is the Bevy-free CPU scene boundary; `igix-render` maps that scene into Bevy assets/materials/shaders; `igix-host` owns the window, schedules, input/camera/HUD and Bevy app startup.
-- `apps/igix-app` depends among workspace packages only on `igix`; it also uses `keel-tools` and `tracing`. The app orchestrates settings loading, data validation, mission bootstrap, world build and host launch without carrying game or renderer rules.
+- `crates/igix` re-exports `core`, `settings`, `assets`, `qvm`, `mission` and `gameplay`.
+- It also re-exports `world`, `render` and `host`.
+- `crates/igix` exposes a `formats` module.
+- That module has `ilff`, `ilsf`, `loop_tex`, `mef`, `mtp`, `terrain` and `qvm`.
+- The LOOP format crate is `igix-formats-loop`.
+- Its facade module is `igix::formats::loop_tex` because `loop` is a Rust keyword.
+- The facade re-exports `igix-assets` as `igix::assets`.
+- It re-exports `igix-qvm` as `igix::qvm` and `igix-mission` as `igix::mission`.
+- Those sit alongside the format modules.
+- The facade contains re-exports only and does not import Bevy types itself.
+- Re-exporting `render` and `host` means the full facade transitively carries Bevy.
+- Format, data, world and game-logic crates stay Bevy-free.
+- `igix-world` is the Bevy-free CPU scene boundary.
+- `igix-render` maps that scene into Bevy assets, materials and shaders.
+- `igix-host` owns the window, schedules, input, camera, HUD and Bevy app startup.
+- `apps/igix-app` depends among workspace packages only on `igix`.
+- It also uses `keel-tools` and `tracing`.
+- The app orchestrates settings loading, data validation, mission bootstrap and world build.
+- It also orchestrates host launch.
+- It carries no game or renderer rules.
 
 ## Dependency direction
 
@@ -72,18 +106,44 @@ test-support -> bon + core (dev-only consumer role)
 xtask -> keel-checks + mission + settings (dev-only tool)
 ```
 
-Workspace dependency policy in `xtask.toml` enforces the core structural invariants: apps depend only on the facade among workspace packages, libraries never depend on the facade, only the facade depends on `igix-host`, format crates stay on `igix-core` (with MEF also on `igix-formats-ilff`) with no external production dependencies, and Bevy/wgpu families are restricted to `igix-render` and `igix-host`. Other edges remain architectural review.
+- Workspace dependency policy in `xtask.toml` enforces the core structural invariants.
+- Apps depend only on the facade among workspace packages.
+- Libraries never depend on the facade.
+- Only the facade depends on `igix-host`.
+- Format crates stay on `igix-core`, with MEF also on `igix-formats-ilff`.
+- Format crates have no external production dependencies.
+- Bevy/wgpu families are restricted to `igix-render` and `igix-host`.
+- Other edges remain architectural review.
 
-No crate points back at the app, and Bevy/wgpu stay at the render and host edge so format, data, world and game-logic crates remain Bevy-free. `igix-host` owns the Bevy app and depends on `igix-render`; render never depends on the host.
+- No crate points back at the app.
+- Bevy/wgpu stay at the render and host edge.
+- Format, data, world and game-logic crates remain Bevy-free.
+- `igix-host` owns the Bevy app and depends on `igix-render`.
+- Render never depends on the host.
 
 ## Creation sequence
 
-1. **First implementation tranche:** `igix-core`, `igix-settings`, the `igix-formats-*` crates, the `igix` facade (re-exporting only created public crates) and `apps/igix-app`.
-2. **Then in dependency order:** `igix-assets`, `igix-qvm`, `igix-mission` (with `igix-mission-derive`), `igix-task`, `igix-gameplay`, `igix-world`, `igix-render`, `igix-host`.
-3. **On first real use:** `igix-test-support` and new `xtask` commands; update facade re-exports as each public crate lands.
+- **First implementation tranche:** `igix-core` and `igix-settings`.
+- The tranche includes the `igix-formats-*` crates.
+- It includes the `igix` facade, re-exporting only created public crates.
+- It includes `apps/igix-app`.
+- **Then in dependency order:** `igix-assets`, `igix-qvm`.
+- Then `igix-mission` with `igix-mission-derive`.
+- Then `igix-task`, `igix-gameplay`, `igix-world`, `igix-render`, `igix-host`.
+- **On first real use:** `igix-test-support` and new `xtask` commands.
+- Update facade re-exports as each public crate lands.
 
-No empty skeleton crate is created ahead of its first real code. `xtask` already exists from the repository standard setup.
+- No empty skeleton crate is created ahead of its first real code.
+- `xtask` already exists from the repository standard setup.
 
 ## Workspace baseline
 
-Shared workspace lint and profile baseline, license and inherited package metadata are configured in `xtask.toml` and enforced by the shared workspace checks; see [`docs/keel/rules/rust/workspace.md`](../keel/rules/rust/workspace.md). Cargo profiles keep the issue #12 choices: optimized dependency builds with line-table debug info in dev, and a single-codegen-unit, thin-LTO release profile. `xtask config-doc` writes and checks `docs/configuration.md`; the normal repository check runs the check mode.
+- Shared workspace lint and profile baseline are configured in `xtask.toml`.
+- License and inherited package metadata are also configured in `xtask.toml`.
+- They are enforced by shared workspace checks.
+- See [`docs/keel/rules/rust/workspace.md`](../keel/rules/rust/workspace.md).
+- Cargo profiles keep the issue #12 choices.
+- Dev uses optimized dependency builds with line-table debug info.
+- Release uses a single codegen unit and thin LTO.
+- `xtask config-doc` writes and checks `docs/configuration.md`.
+- The normal repository check runs the check mode.

@@ -1,111 +1,578 @@
 # Gameplay definitions and typed mission data
 
-`igix-gameplay` is the Bevy-free data layer between script execution and gameplay runtime systems. It loads retail definition scripts through the generic QVM script runtime with script-named native bindings that build typed definitions directly, and projects mission task records using their `Task_DeclareParameters` declarations.
+- `igix-gameplay` is the Bevy-free data layer between script execution and gameplay runtimes.
+- It loads retail definition scripts through the generic QVM script runtime.
+- Script-named native bindings build typed definitions directly.
+- It projects mission task records using their `Task_DeclareParameters` declarations.
 
 ## Definition loading
 
-`load_gameplay_definitions(root)` runs the retail scripts in startup order through one shared `ScriptRuntime<DefinitionState>` whose native handlers (`DefineWeaponType`, `DefineAmmoType`, `DefineHumanPlayer*`, `SetActiveMaterial`, `DefineQMaterial`, `DefineGameMaterial`, `Task_New`) update definition builders directly; nested `TagItem` children attach to their active parent callback frame, script constants enter the runtime registry, and engine enum constants are registered read-only:
+- `load_gameplay_definitions(root)` runs retail scripts in startup order.
+- One shared `ScriptRuntime<DefinitionState>` executes them with native handlers.
+- Handlers include `DefineWeaponType`, `DefineAmmoType`, `DefineHumanPlayer*`, and more.
+- Other handlers are `SetActiveMaterial`, `DefineQMaterial`, `DefineGameMaterial`, `Task_New`.
+- Handlers update definition builders directly.
+- Nested `TagItem` children attach to their active parent callback frame.
+- Script constants enter the runtime registry; engine enum constants register read-only.
 
-1. `weapons/*/weapon.qvm` baseline `DefineWeaponType` records and their script constants.
-2. `ammo/*/ammo.qvm` `DefineAmmoType` records with calibre keys, colours, tracer flag, pickup model and script constants.
-3. `humanplayer/humanplayer.qvm` general tuning, ordered weapon cycle, nine weapon categories and reserve limits.
-4. `common/anims/000.iff` skeleton-0 root translation tracks sampled over each clip duration into per-direction run, alternate-gait and crouch locomotion velocities.
-5. `material/material.qvm` `SetActiveMaterial`/`DefineQMaterial`/`DefineGameMaterial` active material records, including six QMaterial components and both surface impact blocks. Material lookup by table index drives hitscan penetration/damage response, bullet-impact sound/decal/dust/secondary-explosion selection, and authored footstep, landing and rain sound selection.
-6. `weapons/weaponconfig.qvm` 50-field `WeaponConfig` task records plus direct `TagItemReal32`/`TagItemString16`/`TagItemInt32` children; final values override the matching seeds while `weapon_seeds` preserves baseline values and source paths.
-7. `common/sounds/sounds.qvm` `DefineGroup`, `DefineSound`, `DefineGraph` and `DefineTriggerOnce` callbacks assembled into ordered declaration-tree definitions.
-8. `common/ai/settings.qvm` `HumanAIConfigItem` task records projected by declared field names into 87 authored AI type/difficulty profiles (`ai_configs`) covering damage scale, recoil, combat movement/tracking, evasive probabilities, firing accuracy/cadence/clip rules, grenade and close-combat values; malformed values fail closed while synthetic roots without the script keep an empty catalog.
+- `weapons/*/weapon.qvm`: baseline `DefineWeaponType` records and script constants.
+- `ammo/*/ammo.qvm`: `DefineAmmoType` records with calibre keys, colours, tracer, pickup, constants.
+- `humanplayer/humanplayer.qvm`: tuning, ordered weapon cycle, nine categories, reserve limits.
+- `common/anims/000.iff` samples skeleton-0 root translation tracks over each clip duration.
+- Samples become per-direction run, alternate-gait and crouch locomotion velocities.
+- `material/material.qvm`: `SetActiveMaterial`/`DefineQMaterial`/`DefineGameMaterial` records.
+- Active material records include six QMaterial components and both surface impact blocks.
+- Material lookup by table index drives hitscan penetration and damage response.
+- It also selects bullet-impact sound, decal, dust and secondary explosion effects.
+- It also selects authored footstep, landing and rain sounds.
+- `weapons/weaponconfig.qvm`: 50-field `WeaponConfig` task records and direct TagItem children.
+- Children are `TagItemReal32`, `TagItemString16` and `TagItemInt32`.
+- Final values override matching seeds; `weapon_seeds` preserves baselines and source paths.
+- `common/sounds/sounds.qvm`: `DefineGroup`, `DefineSound`, `DefineGraph`, `DefineTriggerOnce`.
+- Callbacks assemble ordered declaration-tree definitions.
+- `common/ai/settings.qvm`: `HumanAIConfigItem` records projected by declared field names.
+- They yield 87 authored AI type/difficulty profiles in `ai_configs`.
+- Profiles cover damage scale, recoil, combat movement/tracking and evasive probabilities.
+- They cover firing accuracy/cadence/clip rules, grenade and close-combat values.
+- Malformed values fail closed; synthetic roots without the script keep an empty catalog.
 
-`load_sound_definitions(root, logical_path)` parses another sound script, and `load_mission_sound_definitions(root, level_resource_path)` decodes an optional mission `sounds/sounds.qvm`. Symbol constants such as `WEAPON_ID_*` and `AMMO_ID_*` are registered into the runtime binding registry as their defining callbacks run and resolve lazily in later callbacks; unknown symbols, wrong arity, malformed values and duplicate ids fail with structured `GameplayError` categories recorded by the native handler wrapper. Sound definitions run on their own sound-binding runtime and build the declaration tree from nested callback frames.
+- `load_sound_definitions(root, logical_path)` parses another sound script.
+- `load_mission_sound_definitions(root, level_resource_path)` decodes mission sound scripts.
+- Symbol constants like `WEAPON_ID_*` and `AMMO_ID_*` register as defining callbacks run.
+- They resolve lazily in later callbacks.
+- Unknown symbols, wrong arity, malformed values and duplicate ids fail with `GameplayError`.
+- The native handler wrapper records structured categories.
+- Sound definitions run on their own sound-binding runtime and build nested callback frames.
 
-The remaining shipped definition families run through the same generic `DefinitionRuntime` and native binding registry:
+- Remaining shipped definition families use the generic `DefinitionRuntime` binding registry.
+- `config.qvm` and `language/*/config.qvm` run `GOStart` and other `GO*` callbacks.
+- GO callbacks include `GOPlayer`, `GOContentControlPW`, `GOInRemap`, `GOInMouInv`, `GOInMouSens`.
+- They also include `GOActiveMission`, `GOGfxDisp`, `GOGfxDevice`, `GOGfxGamma`, `GOGfxPerformance`.
+- Others are `GOGameLang`, `GOGameDiff`, `GOIsBlood` and `GOSound*`.
+- They populate `PlayerProfileCatalog` via `load_player_profiles(root, logical_path)`.
+- Authored remap/language/difficulty tokens and profile defaults are preserved.
+- `physicsobj/**/*.qvm` run `DefinePhysicsObjType` into `PhysicsObjectDefinition` records.
+- Records hold tokens, tuning, strings, contact/bone descriptors, trailing params and raw payload.
+- `load_physics_definitions(root)` fails closed on duplicate models.
+- Records also populate `GameplayDefinitions::physics_objects` for runtime combat.
+- Grenade contact points resolve magic-vertex indices against loaded model `MVTX` points.
+- This includes unattached first-person weapon model vertices, restitution and friction.
+- `effect_payload()` exposes missile smoke mode/steering, sprite/sound names and explosion modes.
+- `grenade_fuse_seconds()` exposes leading fuse duration with fail-closed validation.
+- `animtrigger/animtrigger.qvm` runs `DefineAnimTrigger` into trigger id/event/payload records.
+- `load_anim_triggers(root)` performs this loading.
+- `screens/intro/intro_eu.qvm` and `screens/intro/outro.qvm` register movie subtitles.
+- `load_movie_subtitles(root, logical_path)` preserves ordered font/text descriptors.
+- It recovers 2/14 callback result values and the 14-field subtitle layout.
 
-- `config.qvm` and every `language/*/config.qvm` run `GOStart`, `GOPlayer`, `GOContentControlPW`, `GOInRemap`, `GOInMouInv`, `GOInMouSens`, `GOActiveMission`, `GOGfxDisp`, `GOGfxDevice`, `GOGfxGamma`, `GOGfxPerformance`, `GOGameLang`, `GOGameDiff`, `GOIsBlood` and `GOSound*` into `PlayerProfileCatalog` (`load_player_profiles(root, logical_path)`), preserving authored remap/language/difficulty tokens and profile defaults.
-- `physicsobj/**/*.qvm` run `DefinePhysicsObjType` into `PhysicsObjectDefinition` records with authored task-type tokens, tuning parameters, name/description/model strings, contact-point/bone descriptors, trailing parameters and raw type-specific payload (`load_physics_definitions(root)`); duplicate models fail closed, and the same records also populate `GameplayDefinitions::physics_objects` for runtime combat consumers. Grenade contact-point descriptors resolve their magic-vertex indices against loaded model `MVTX` points (including unattached first-person weapon model vertices) together with authored point restitution and friction. `effect_payload()` exposes authored missile smoke mode/steering symbols, smoke sprite and sound names plus grenade explosion modes, and `grenade_fuse_seconds()` exposes the authored leading grenade fuse duration with fail-closed validation.
-- `animtrigger/animtrigger.qvm` runs `DefineAnimTrigger` into trigger id, event type and lossless payload records (`load_anim_triggers(root)`).
-- `screens/intro/intro_eu.qvm` and `screens/intro/outro.qvm` run `MovieSubtitle_RegisterFont` and `MovieSubtitle_RegisterText` into ordered font/text descriptors (`load_movie_subtitles(root, logical_path)`), recovering the 2/14 callback result values and the 14-field subtitle layout.
+- `ActivePlayerProfile::load` resolves the profile from root `config.qvm` and locale.
+- Root script supplies the language token.
+- If `language/<locale>/config.qvm` exists it supplies the active profile; root is fallback.
+- Non-empty `GOContentControlPW` locks gore until the matching password unlocks content control.
+- `GOActiveMission` resolves startup mission when viewer mission was not explicitly configured.
+- `ENGLISH` reports the USA mission-flow branch.
+- `PlayerProfile` identity, `GOGfxPerformance` and `GOGfxDevice` stay loaded metadata.
 
-`ActivePlayerProfile::load` resolves the active profile from root `config.qvm` and the selected locale. The root script supplies the language token; when `language/<locale>/config.qvm` exists it supplies the active profile and the root script remains the fallback. A non-empty `GOContentControlPW` locks gore until the matching password unlocks content control, `GOActiveMission` resolves the startup mission when the viewer mission was not explicitly configured, and `ENGLISH` reports the USA mission-flow branch. `PlayerProfile` identity, `GOGfxPerformance` and `GOGfxDevice` remain loaded metadata for later presentation and performance work.
+- Integrated session seeds flow audio channels and USA locale flag from active profile.
+- It carries the profile through mission advance and retry.
+- It exposes content-control lock state and selected player name.
+- Gameplay/free-fly/weapon-category/alternate-fire/Peek/optics bind from generated settings.
+- Settings cover `[inputs]`, `[inputs.weapon_categories]` and `[actions]`.
+- They define IGIX defaults and override loaded profile remaps.
+- An action selecting `"profile"` inherits its authored `GOInRemap` binding.
+- Unsupported setting tokens, conflicting bindings and unsupported profile tokens fail closed.
+- Profile values seed viewer settings only where not explicitly supplied.
+- Explicit sources are command-line, environment or edited TOML configuration.
+- An untouched generated default file counts as defaults.
+- Unitless `GOInMouSens` maps through engine conversion `0.0055` to radians per pointer pixel.
+- Shipped `0.4` scalar equals viewer `0.0022` baseline.
+- Display size and gamma seed window and camera grading.
+- Speech/music/FX toggles and volumes seed settings and initial flow state.
+- Explicit viewer settings remain authoritative over profile seeds.
 
-The integrated session seeds flow audio channels and the USA locale flag from the active profile, carries the profile through mission advance and retry, and exposes content-control lock state and the selected player name. Gameplay, free-fly, weapon-category, alternate-fire, Peek and optics actions bind from the generated `[inputs]`, `[inputs.weapon_categories]` and `[actions]` settings, which define IGIX defaults and override loaded profile remaps unless an action selects `"profile"` to inherit its authored `GOInRemap` binding. Unsupported setting tokens, conflicting action bindings and unsupported profile action, device or key tokens fail closed before window launch. Profile values seed viewer settings only where the matching setting was not explicitly supplied by command-line, environment or edited TOML configuration; an untouched generated default file counts as defaults. The unitless `GOInMouSens` scalar maps to radians per pointer pixel through the engine's `0.0055` conversion (the shipped `0.4` scalar equals the viewer's `0.0022` baseline), display size and gamma seed the window and camera grading, and speech/music/FX toggles and volumes seed the settings and initial flow state. Explicit viewer settings remain authoritative over profile seeds.
-
-Every definition loader statically validates all decoded QVM call sites through `ScriptRuntime::validate_calls` before execution, so even unexecuted branches must name bound native callbacks. `igix-mission` likewise exposes `load_task_script(root, logical_path)` for generic declaration/task catalogs such as `lod.qvm`, `menusystem/mainmenu.qvm`, `menusystem/ingamemenu.qvm` and `common/ai/settings.qvm`, plus `load_magic_object_script(root, logical_path)` for `magicobj/magicobj.qvm` or `magicobj/editormagicobj.qvm`.
+- Every loader statically validates decoded QVM call sites via `ScriptRuntime::validate_calls`.
+- Validation runs before execution, so unexecuted branches must name bound callbacks.
+- `igix-mission` exposes `load_task_script(root, logical_path)` for task catalogs.
+- Catalogs include `lod.qvm`, menu scripts and `common/ai/settings.qvm`.
+- It also exposes `load_magic_object_script(root, logical_path)` for magic object scripts.
 
 ## Typed mission gameplay projection
 
-`project_mission_gameplay(&MissionData)` maps every raw `Task_New` to a `GameplayTaskRecord`:
-
-- Records carry task header metadata, type name, `GameplayTaskFamily` (`MissionFlow`, `Trigger`, `Pickup`, `Effect`, `Ai`, `Patrol`, `Object`, `Vehicle`, `StationaryGun`, `Animation`, `Audio`, `Other`), declared fields and trailing values.
-- Declared fields are consumed by width (`ObjectPos`, `RGB`, `Real32x9`, `Real32x3`, `Real64x3` consume three values; scalar/string types consume one) and converted to typed `GameplayFieldValue` variants while keeping raw `DataValue` snapshots in every field.
-- `VarString` expressions keep their exact source text; enum constants remain `Symbol` values; undeclared tasks preserve raw trailing arguments rather than inventing fields.
-- Missing declared values, conflicting declarations and value/type mismatches fail closed with input and script PC diagnostics.
+- `project_mission_gameplay(&MissionData)` maps every raw `Task_New` to a `GameplayTaskRecord`.
+- Records carry header metadata, type name, `GameplayTaskFamily`, fields and trailing values.
+- Task families include `MissionFlow`, `Trigger`, `Pickup`, `Effect`, `Ai`, `Patrol`.
+- They also include `Object`, `Vehicle`, `StationaryGun`, `Animation`, `Audio`, `Other`.
+- Declared fields are consumed by width and converted to typed `GameplayFieldValue` variants.
+- `ObjectPos`, `RGB`, `Real32x9`, `Real32x3`, `Real64x3` consume three values.
+- Scalar/string types consume one value; raw `DataValue` snapshots are kept per field.
+- `VarString` expressions keep exact source text; enum constants remain `Symbol` values.
+- Undeclared tasks preserve raw trailing arguments rather than inventing fields.
+- Missing declared values, conflicting declarations and type mismatches fail closed.
+- Failures include input and script PC diagnostics.
 
 ## Tests
 
-Unit tests cover definition extraction, override precedence, named extras, sound groups/catalogs, player symbol resolution, typed mission fields and fail-closed malformed input. Opt-in `#[ignore]` corpus tests check measured counts for 24 weapons/seeds, 14 ammo records, 24 materials, 18 cycle entries, 9 categories, 5 ammo limits, 361/10/7 common sound callbacks and level-1 mission projection coverage.
+- Unit tests cover definition extraction, override precedence, named extras and sound catalogs.
+- They cover player symbol resolution, typed mission fields and fail-closed malformed input.
+- Opt-in `#[ignore]` corpus tests check measured counts: 24 weapons/seeds, 14 ammo records.
+- Also 24 materials, 18 cycle entries, 9 categories, 5 ammo limits.
+- Also 361/10/7 common sound callbacks and level-1 mission projection coverage.
 
 ## Mission flow runtime
 
-`MissionFlowRuntime` consumes projected mission tasks and owns a 30 Hz expression-driven state machine without per-mission logic. Native task-type state schemas (`mission/task_state.rs`) create script-visible state fields such as `CutScene_1203.nTick`, `Door_402.isClosed`, `AlarmControl_98.isAlarm` and `HumanSoldier_422.isDead` for every mission task instance, with recovered authored initial values and per-task scopes:
+- `MissionFlowRuntime` consumes projected tasks and owns a 30 Hz expression state machine.
+- It runs without per-mission logic.
+- Native task-type state schemas in `mission/task_state.rs` create script-visible state fields.
+- Examples are `CutScene_1203.nTick`, `Door_402.isClosed`, `AlarmControl_98.isAlarm`.
+- Fields exist for every mission task instance with recovered initial values and scopes.
+- Task symbols use `<type>_<task id>` and publish through a shared mission global symbol table.
+- Flow and AI runtimes read that table.
+- `LevelFlow` evaluates complete/failed expressions into `isComplete`, `isFailed`, `nTick`.
+- It emits `Completed { next_mission_id }` or `Failed` using manifest next-mission chain.
+- `LevelTimer` evaluates `On`/`Reset`, accumulates `nTick`, exposes running HUD state.
+- `StatusMessage` loads `Text`, `Sprite`, `Sound`, `Is send once`, `Cutscene message`, `Duration`.
+- It latches `Send` into `isSendt`/`nTickSendt`.
+- It applies repeat-send edge rule when `Is send once` is false.
+- It tracks `isFinishedDisplay`, `nFinishedDisplay` and `nTicksSinceFinishedDisplay`.
+- `CutScene` loads `Initial run`, `Time scale`, `Start time (seconds)`, `Time of day`.
+- It loads `Time delta (seconds)` and every declared `EditCamera` field.
+- Camera fields include `Position`, `Alpha`, `Beta`, `Gamma`, `FOV`, `Duration`, link/target ids.
+- Fields include `Smooth to next`, update flags, time of day, filter mode/colour, noise, shake.
+- It builds a timeline from descendant `EditCamera` tasks with scaled starts and Euler wrapping.
+- It evaluates `Run`/`Reset`/`Time delta (seconds)`/`Start expression`/`Stop expression`.
+- Numeric time delta advances playback each tick and fails closed on non-numeric/non-finite.
+- It advances the authored timeline each tick and latches `isFinished`/`nTick` at completion.
+- It samples keyframes with four-point cubic Hermite spline and smooth-neighbor substitution.
+- It interpolates camera time of day; negatives fall back to loaded `CutScene` default.
+- It looks at target task positions or follows linked task translation.
+- Host applies sampled camera basis and FOV multiplier to the render camera.
+- Host gates player input/look while a cutscene is active.
+- `Escape` feeds `LevelFlow_GetBreakCutSceneKey` instead of opening pause menu.
+- Mission stop expressions skip cutscenes, restore menu/music and delete transient presentation.
+- Task positions come from loaded mission, player/AI updates and renderer world transforms.
+- `ConditionalContainer` emits edge changes, gates descendant cutscenes, publishes visibility.
+- Nested visibility lets mutually exclusive container branches show only active scene tasks.
+- `DefineComputerObjective` tracks up to six expression-driven objectives.
+- `EditVariable` accumulates expression deltas.
+- `AreaActivate` evaluates `Position`, `Orientation`, `Dimensions`, `Criteria`.
+- It publishes matching human/vehicle counts in `nActive` from host-fed positions.
+- Effect projection/runtime consume authored data end to end.
+- `Smoke` loads all 21 declared emitter fields.
+- Fields cover cone, capacity, disc radius, spread, velocity, RGB, hold/fade, sprite, growth.
+- Fields also cover rotation speeds, intensity, generate factor and movement flag.
+- It emits capacity-limited deterministic particles.
+- Every smoke emitter uses its raw task index as particle identity.
+- `Move Particles` applies per-tick emitter movement even without new emission.
+- Disabled ancestor `ConditionalContainer` tasks stop smoke updates.
+- `Smoke` and `ExplodeObject` resolve nearest `RigidDynCubeObj`-derived owner via task tree.
+- They store the authored offset in the owner's initial orientation basis.
+- They project it through live owner pose each tick to follow trains, helicopters and planes.
+- `RainEffect` loads rain/snow, traceline and alpha fields and fades by active expression state.
+- `MineField` loads trigger expression, explosion radius/falloff, damage scale, delay.
+- It loads fragments, fireballs, sound, close-task id, repeat interval, ground-snap flag.
+- It schedules explosion events.
+- `ExplodeObject`, `AlarmControl`, `Terminal`, `Generator`, `Radio`, `SCameraControl` share fields.
+- So do `Siren`, `GenericTBA` and `PlaceExplosiveTBA`.
+- Shared explodable fields cover damage scale, radius/falloff, explosion scale, delay.
+- They cover fragments, fireballs, expression and sound.
+- Missing required fields or invalid fade/sprite codes fail closed.
+- `EffectRuntime` consumes explosion/particle/material configurations.
+- Material impact blocks select stopping decal, dust, secondary explosions and debris fragments.
+- One-tick tracers use loaded ammo colours and shot-range fractions.
+- Physics-payload smoke sprites drive engine-tuned trail puffs.
+- Footstep, landing and active-rain events resolve surface sounds from material under feet.
+- Effect sprites, material decals and snow texture load from LOOP archives into images.
+- Effect descriptors expose frame hints, growth, age/lifetime, rotation, colour, fade and alpha.
+- Host presentation renders billboard cards, decal quads, tracer lines and weather batches.
+- Effect material enforces recovered depth-test/no-depth-write/no-cull policy.
+- It applies source-alpha/additive/inverse-source-color blending.
+- Active-list emission order is preserved through camera-compensated sort keys.
+- Sprites advance one frame per 30 Hz tick.
+- Weather runs the recovered stateful 80-particle simulation.
+- Values: 2048/204.8 depth steps, 24576 depression, 10895.36 lateral wraps.
+- Values: 307.2 spawn accumulator, 30..60 tick snow lifetime, 136.5333 drift scale.
+- It renders four buckets as D3D line-list rain segments or camera-facing snow quads.
+- Rain length is 2048 raw; snow half-size is 81.92 raw.
+- It uses a camera-centred 12×12 grid of 2.66 m cells.
+- `Traceline start/end` scale by 4096 raw-units-per-metre into the vertical probe band.
+- A 13×13 corner lattice probes loaded QVM model and terrain collision geometry.
+- Unobstructed cells fall back to the band-bottom endpoint.
+- Each cell clips its height-sorted particle prefix across three 6 m slabs.
+- Clipping uses max of four corner heights from the 6 m-quantized camera-band anchor.
+- Cell columns are frustum-culled as full volumes and rendered highest-slab-first.
+- Roofs, ceilings and terrain clip weather by geometry rather than hardcoded rules.
+- Missing authored decal/snow art fails closed with a diagnostic.
+- Cutscene presentation consumes loaded task data end to end.
+- `CutScene` viewport height factor and fade times drive letterbox bars and projection scaling.
+- `EditCamera` filter mode/colour, noise and shake drive host filter and camera perturbation.
+- Line filters alpha-blend 0x4C-alpha scanlines with an exact three-word PRNG streak table.
+- Streaks use authored Noise count, spacing, 1..50-pixel grey segments and alpha.
+- Band filters use solid tint at zero Noise or multiplicative 5% alternating blocks.
+- They add 2-pixel gradient rows, noise-darkened texels, CAMERA label and slot-one animation.
+- CAMERA comes from the engine mode counter (initial 1, advanced by `BAND_UPDATE` entries).
+- Handicam filters alpha-blend 0x4C-alpha scanlines with corner brackets and timecode.
+- Active `StatusMessage` rows render localized text from `language/<locale>/messages.res`.
+- English/lowercase fallback applies; `StatusMessageScreen_ClearMessages` clears presentation.
+- `ConditionalSound` loads `Condition`, `SoundDef`, `Position`, `Simple`, `OneShot`.
+- It also loads `Relative to microphone`.
+- It evaluates condition edges into `isRun`/`isLastRun`/`isPlaying`/`nPlayTick`.
+- `Simple` sounds stream without inheriting SoundDef looping.
+- It resolves common/mission graphs/triggers into leaf specs with gain/pitch envelopes.
+- It decodes ILSF samples, mixes spatial stereo PCM with profile speech/music/FX routing.
+- It uses Bevy audio output.
+- `AnimTask` decodes required `TargetID` and `AnimData` count/code/value streams.
+- It advances its 32-slot parameter block and keyframe delay while `Run` holds.
+- Ancestor `ConditionalContainer` disablement stops it.
+- It publishes ordered per-tick target dispatches aligned to the global 30 Hz clock.
+- Targets bind by raw mission task index and feed the fixed 30 Hz vehicle/train runtime.
+- That runtime uses loaded physics, container-gated CarAI routes, model-part followers.
+- It also uses damage/explosion state and rail-following train state.
+- Renderer applies sampled poses and suppresses triggers under disabled ancestor containers.
+- Scripted `Door` and `Elevator` poses send absolute render-local transforms to placements.
+- `ExplodeObject` emits detonation events that spawn transient effects.
+- `BinocularOverlayHolder` and `AIStationaryGunHolder` evaluate visibility/enable expressions.
+- `Game_CutsceneDelete` clears transient cutscene effects before new-tick object events.
 
-- Task symbols use the engine `<type>_<task id>` name format and publish through a shared mission global symbol table read by flow and AI runtimes.
-- `LevelFlow` evaluate its complete/failed expressions into `isComplete`, `isFailed`, `nTick` and emit `Completed { next_mission_id }` or `Failed` outcomes using the manifest next-mission chain.
-- `LevelTimer` evaluates `On`/`Reset`, accumulates `nTick` and exposes running HUD state.
-- `StatusMessage` loads its `Text` key, `Sprite`, `Sound`, `Is send once`, `Cutscene message` and `Duration` fields, latches `Send` into `isSendt`/`nTickSendt`, applies the repeat-send edge rule when `Is send once` is false, and tracks `isFinishedDisplay`, `nFinishedDisplay` and `nTicksSinceFinishedDisplay` from the global tick and duration; `CutScene` loads `Initial run`, `Time scale`, `Start time (seconds)`, `Time of day`, `Time delta (seconds)` and every declared `EditCamera` field (`Position`, `Alpha`, `Beta`, `Gamma`, `FOV`, `Duration`, `Link task ID`, `Target task ID`, `Smooth to next`, update flags, time of day, filter mode/colour, noise and camera shake), builds a timeline from descendant `EditCamera` tasks with time-scale-scaled start times and relative Euler-angle wrapping, evaluates `Run`/`Reset`/`Time delta (seconds)`/`Start expression`/`Stop expression` (the numeric time-delta expression advances playback each tick and fails closed when non-numeric or non-finite), advances its authored timeline each tick, latches `isFinished`/`nTick` at timeline completion, samples the surrounding keyframes with the recovered four-point cubic Hermite spline and smooth-neighbor substitution, interpolates per-camera time of day with negative values falling back to the loaded `CutScene` default, and looks at target task positions or follows linked task translation; the host applies the sampled camera basis and authored FOV multiplier to the render camera, gates player input/look while a cutscene is active, and feeds `Escape` to `LevelFlow_GetBreakCutSceneKey` instead of opening the pause menu so each mission's own container stop expressions skip the cutscene, restore menu/music state and delete transient presentation without hardcoded mission or cutscene IDs; task positions used by cutscene targets and links come from loaded mission positions, updated player/AI task positions and the dynamic world task transforms published by the renderer; `ConditionalContainer` emits edge changes, gates descendant cutscene playback, and publishes nested-container visibility for descendant scene placements so mutually exclusive container branches show only their active scene tasks; `DefineComputerObjective` tracks up to six expression-driven objectives; `EditVariable` accumulates expression deltas; `AreaActivate` evaluates its loaded `Position`, `Orientation`, `Dimensions` and `Criteria` fields and publishes matching human/vehicle counts in `nActive` from player, actor and vehicle occupants fed by the host.
-- Effect task projection and runtime consume authored data end to end: `Smoke` loads all 21 declared emitter fields (cone orientation, particle capacity, disc radius, random spread, velocity bounds, RGB colour, hold/fade times, fade mode, sprite index, size/growth, rotation speeds, intensity, initial/expression generate factor and movement flag) and emits capacity-limited deterministic particles; every smoke emitter uses its raw task index as particle identity, `Move Particles` applies per-tick emitter movement even on ticks with no new emission, and disabled ancestor `ConditionalContainer` tasks stop smoke updates so hidden emitters stop producing new particles. `Smoke` and `ExplodeObject` resolve their nearest recovered `RigidDynCubeObj`-derived owner through the task tree, store the authored offset in the owner's initial orientation basis, and project it through the live owner pose each tick so smoke and attached explosions follow moving trains, helicopters and planes; `RainEffect` loads rain/snow, traceline and alpha fields and fades by its active
-  expression state; `MineField` loads trigger expression, explosion radius/falloff/damage scale, delay, fragments, fireballs, sound, close-task id, repeat interval and ground-snap flag and schedules explosion events. `ExplodeObject`, `AlarmControl`, `Terminal`, `Generator`, `Radio`, `SCameraControl`, `Siren`, `GenericTBA` and `PlaceExplosiveTBA` load the shared explodable field group (`Damage scale`, radius/falloff, explosion damage scale, delay, fragments, fireballs,
-  expression and sound), failing closed when required fields or valid fade/sprite codes are absent. `EffectRuntime` consumes explosion/particle/material configurations, front/back material impact blocks select the recovered stopping decal, gated dust particles, secondary explosions, authored-model debris fragments and sound requests, one-tick tracers use loaded ammo colours and shot-range fractions, and physics-payload smoke sprites drive engine-tuned trail puffs. Footstep, landing and active-rain movement events resolve surface sounds from the material under the player's feet. Effect sprites,
-  material decals and the snow texture load from LOOP archives into display-space images; effect descriptors expose frame hints, sprite growth, age/lifetime, rotation, colour, fade mode and alpha. Host presentation renders textured billboard cards, oriented decal quads, one-pixel screen-space vertex-coloured tracer lines and camera-relative rain line-list or snow-card weather batches through a dedicated effect material enforcing the recovered depth-test/no-depth-write/no-cull policy, exact
-  source-alpha/additive/inverse-source-color blending, active-list emission order preserved through camera-compensated effect-entity sort keys and one-frame-per-30-Hz-tick sprite advancement. Weather runs the recovered stateful 80-particle simulation (2048/204.8 raw depth steps, 24576 depression and 10895.36 lateral wraps, 307.2 spawn accumulator, 30..60 tick snow lifetime and 136.5333 drift scale) into four parity-selected particle buckets rendered as D3D line-list rain segments (2048 raw length) or camera-facing snow quads (81.92 raw half-size) over a camera-centred 12×12 grid of 2.66 m cells; `Traceline start/end` are scaled by the 4096 raw-units-per-metre constant into the vertical probe band, the 13×13 cell-corner lattice probes loaded QVM scene model and terrain collision geometry
-  (falling back to the band-bottom endpoint when unobstructed), each cell clips its height-sorted particle prefix against the maximum of its four corner heights across three 6 m slabs based on the recovered 6 m-quantized camera-band anchor, and cell columns are frustum-culled as full volumes before rendering highest-slab-first; roofs, ceilings and terrain therefore clip weather by geometry rather than hardcoded interior rules, and missing authored decal/snow art fails closed with a diagnostic.
-- Cutscene presentation consumes loaded task data end to end: `CutScene` viewport height factor and fade times drive host letterbox bars and vertical projection scaling; `EditCamera` filter mode/colour, noise and camera shake drive the host filter material and deterministic camera perturbation: line filters alpha-blend 0x4C-alpha scanlines with an exact reference three-word PRNG streak table generated each frame (streak count, row spacing, 1..50-pixel grey segments and alpha from authored Noise), band filters switch to solid tint when Noise is zero or draw multiplicative 5% full-display-height alternating blocks with 2-pixel gradient rows, noise-darkened texels, a CAMERA label from the engine mode counter (initialized at 1 and cycled by authored BAND_UPDATE entries) and band slot-one animation, and handicam filters alpha-blend 0x4C-alpha scanlines with corner brackets and timecode; active `StatusMessage` rows render localized text from `language/<locale>/messages.res` with English/lowercase fallback and `StatusMessageScreen_ClearMessages` clears presentation; `ConditionalSound` loads its `Condition`, `SoundDef`, `Position`, `Simple`, `OneShot` and `Relative to microphone` fields, evaluates condition edges into `isRun`/`isLastRun`/`isPlaying`/`nPlayTick`, streams `Simple` sounds without inheriting SoundDef looping, resolves mission/common sound definition graphs/triggers into leaf specs with authored gain/pitch envelopes, decodes ILSF samples, mixes spatial stereo PCM with profile speech/music/FX routing and Bevy audio output; `AnimTask` decodes required `TargetID` and `AnimData` count/code/value streams, advances its 32-slot parameter block and keyframe delay while `Run` holds and no ancestor `ConditionalContainer` disables it, publishes ordered per-tick target dispatches aligned to the global 30 Hz clock, binds targets by raw mission task index and feeds the world-owned fixed 30 Hz vehicle/train runtime with loaded physics definitions, container-gated CarAI routes, model-part followers, damage/explosion state and rail-following train state; the renderer only applies sampled poses and suppresses animation-trigger sounds whose owning raw task has a disabled ancestor container; scripted `Door` and `Elevator` poses send absolute render-local transforms to dynamic renderer placements, `ExplodeObject` emits detonation events that spawn transient effects, `BinocularOverlayHolder` and `AIStationaryGunHolder` evaluate visibility/enable expressions into flow flags and host rendering visibility, and `Game_CutsceneDelete` clears transient cutscene effects before new-tick object events are processed.
-- `ConditionalContainer` executes `Run at start` and `Run at stop` action expressions only on rising/falling condition edges, gates descendant cutscene playback while disabled, skips descendant task updates and clears hidden object sound drives while disabled (while sound/ambient/animation drivers observe the gate to release or pause), resolves every ancestor container for each raw task so scene placements under any disabled container are hidden while active alternate branches remain visible, and counts numeric truthy conditions; flow tasks evaluate their state/VarString expressions each tick with standard script constants such as `GAME_FREQUENCY`, `WORLD_METER` and `MATH_PI`.
-- Script commands used by flow expressions are native expression handlers in `flow/commands.rs` that return recovered values and update flow-script state: mission id, player-input/menu/music enable flags, music/SFX volumes, cut-scene deletion requests, LevelFlow failure/USA/break-key queries, subtitle registration and status-message clearing. The host gates player input on `Game_DisablePlayerInput`/`Game_EnablePlayerInput` and exposes the resulting flow state to gameplay/HUD consumers.
-- `step()` advances one reference 1/30 s step, `advance(delta_seconds)` advances timers, cutscene playback, animation ticks, door motion and edit-variable accumulation by real elapsed time and accumulates whole 30 Hz combat updates for player/mounted weapon cadence, reload timing and AI fire-order delays across frame rates, `hud()` exposes objectives/messages/timers/tick/outcome, `set_symbol()` feeds external expression state, `cutscene_camera_pose()` exposes the active render-local camera basis/FOV and `set_task_position()` feeds moving task positions, and `restart()` restores all flow, object, cutscene-start, ambient-listener and task-position state from the finalized post-binding snapshot, preserving `AnimTask` target bindings and reset parameters. `GameplaySession::retry()` also resets pickup, weapon, projectile, stationary-gun, input-journal, AI-template, combat-tick-remainder, idle-tick and camera state and increments a mission revision consumed by host audio and weather resets.
-- State-bearing object tasks are initialized and updated in mission order through `flow/objects/`:
-    - `AnimTask` evaluates its `Run` expression, retains the latched running flag, advances `nTick` while running and every ancestor `ConditionalContainer` is enabled, decodes required `TargetID` and variable-width `AnimData` count/code/value keyframe pairs (with `0x20` delay entries rounded to integer ticks), advances delay-gated parameter slots, resolves the linked target raw task index and emits one ordered dispatch per crossed global 30 Hz tick so slower frames apply every simulation step.
-    - `Door` evaluates locked/open/close expressions, seeds initial progress from `Position slider`, interpolates open/close over `Open time`, tracks `isOpen`/`isClosed`/`isLastOpen`/`isLastClosed` and counts `nDoorOpenTicks`; a lock interaction picks over `Pick lock time (s)` when `Pickable` is set or toggles the open request, emits authored open/close cues when those states complete at the door base position, runs the authored move sound only while moving (stopping it at open/closed endpoints and honoring its loaded loop flag), and loaded mission door placement/motion fields produce render-local open poses for the renderer (provisional slide/swing presentation pending playtest).
-    - `Switch` evaluates `On`, seeds `isOn`/`isLastOn` from `Initial on`, and pulses `isPressed` into `isLastPressed` over the recovered two-tick settle window on interaction.
-    - `Terminal`, `AlarmControl`, `SCameraControl`, `GenericTBA`/`PlaceExplosiveTBA`, `Generator`, `Radio`, `ExplodeObject` evaluate their on/power, detection and explosion expressions, apply explosion delays, clear timed pulses and track hack/use/completion state; terminal hacks and generic activations honor authored `Hack Time (s)`/`Activate Time (s)` before setting `isHacked`/`isHackedThisTick` or `isFinished`/`isFinishedThisTick`, and interactions fail closed when timing fields are missing or malformed.
-    - `AlarmControl` evaluates its enable, trigger and alarm expressions and records `nTriggerLastTick`; pickup interactions latch `isPickedUp` and cabinet searches honor `Search Time (s)` before latching `isSearched`.
-    - `Elevator` resolves its authored `SplineObj taskid` through the mission task tree, samples the authored waypoint spline (or endpoint interpolation for `Linear`), advances raw path distance with the recovered speed ramp/inertia constants, evaluates `Can start`, `Floor up`/`Floor down` and ten `Wanted floor N` expressions, publishes `vFloor`/`vLastFloor`/`isWantedFloorN`/`isMoving`/`isStart`/`isStop`, emits authored start/stop one-shots at the live pose while maintaining the move sound only while traveling (honoring its loaded loop flag and stopping on arrival), exposes render-local `ElevatorPose` snapshots and emits `ElevatorArrived` events when a floor settles. Ambient lists select one authored sound at a time after a real-time countdown while the listener is inside the oriented area volume, follow the listener as a flat bed, honor each definition's authored loop flag (one-shot dogs, birds and weather FX do not loop), keep a one-shot active until the area fades out rather than retriggering it, and re-arm on fade-out using the recovered delay scale; ancestor `ConditionalContainer` gating pauses hidden areas and suppresses their playback requests, vehicle `Play sound`, open-door and can-fire gates stay false while their task ancestry is hidden, and hidden radar dishes and AI gun turrets pause and mute their sound states, so intro/outro cutscenes do not expose ambient helicopter flybys, scripted helicopter loops, hidden door loops or radar/turret audio early.
-    - `SCamera` tracks enable/explosion state, lens pitch slew, authored sweep bounds/speed/delay, target tracking within yaw limits, geometric view-cone tests against the host observer, occlusion input from collision line-of-sight queries, the recovered detection delay, and `isDetection`/`isLastDetection`/`nDetectionTime` state; `scamera_poses()` exposes render-local pivots, yaws, view-cone limits and ranges.
-    - `GuardGenerator` resolves its child `HumanSoldier`/`HumanAI` template through the task tree, evaluates `Generate guards`, maintains `isOn`/`isSpawned`/`nSpawns`, emits `GuardSpawned` events with template and instance ids, respects `Max spawns`, and respawns after host-reported guard death; generator template descendants are withheld from initial static world placements and inactive template agents start dead until spawned.
-    - `ConditionalSound` latches condition edges into playback generations, resolves loaded common/mission sound definitions and samples, and feeds host spatial playback; `BinocularOverlayHolder` evaluates `Visible expression` into `isVisible`, and `AIStationaryGunHolder` evaluates `On expression` into `isOn` for host overlay and placement visibility. Sound playback converts authored `DefineSound` raw z-up offsets by 4096 into render-local metres: explicit `SetSoundInstancePosition` requests discard a root leaf's offset while keeping named-group child offsets, and owner-transform sources keep leaf offsets, rotating them by the authored/radar orientation when the recovered owner supplies a matrix; authored min/max distances stay in metres and drive linear rolloff and lateral pan, named SoundDef events stay spatial unless marked relative to the microphone, simple `ConditionalSound` streams use the recovered flags-0 non-spatial listener-relative path with their authored position ignored and engine default 0..1 m distances, and missing named SoundDef entries queue no fabricated sample voice. On cutscene entry the host clears stale gameplay voices, one-shots and queued PCM while keeping same-frame cutscene requests, and suppresses hidden animation-trigger and world sound sources. `ExplodeObject` and other explodable tasks emit an `ExplodeObjectExploded` event on detonation; the host spawns a provisional effect burst at the task position and clears transient cutscene effects when `Game_CutsceneDelete` executes.
-- `apply_interaction(task_id, prompt_key)` consumes completed player interactions, while `set_task_flag`/`set_task_integer` and raw-index accessors provide schema-validated subsystem event updates. Switch, terminal and explode-object tasks also select their current model stems from live flags through `object_models()`. `GameplaySession` wires player death into every `HumanPlayer_<id>.isDead`, AI alert/engage state into `HumanAI_<id>.isDetection`, and completed player interaction events into object state; it also updates SCamera observer/LOS geometry, consumes `GuardSpawned` events to activate template agents and seed their AI scripts, reports dead guards back to generators, and advances authored AI placements with script-provided perception, event dispatch, graph-routed movement and patrol-path steps, facing, and fire timing. Native AI navigation graphs decode authored node positions, criteria and precomputed route tables, resolve nearest visible nodes and hop sequences, and drive both scripted node orders and authored patrol paths. Per-node 20x20 occupancy reservation grids with weighted 5x5 footprints are an engine-native service not delivered by scripts; current native cover/panic selection uses loaded graph reachability, node criteria, script thresholds and authored tracking distances, and the full occupancy grid remains an explicit engine-native gap pending exact grid-to-world evidence. `Gun` child tasks under soldiers and the player project authored weapon ids and slots; the host resolves a soldier's primary slot gun against loaded weapon definitions, applies its AI type/difficulty config profile, gates firing sequences and shot cooldowns with authored delays on fixed 30 Hz combat updates accumulated from real frame delta, and applies distance-interpolated hit probabilities and `damage_scale` scaled weapon damage to player health with deterministic shot rolls. AI walk and run speeds derive from the loaded player locomotion root-motion grid, and the loaded AI config drives target-tracking timeouts, initial/inter-action combat movement delays, evasive action probability and stand/kneel side-roll/lie-down selection, lie-down distance gating, and reachable non-view cover-node routing within the authored tracking distance. Authored soldier headings convert raw gamma into the engine forward convention with model-local `-Z` as forward, and engaged agents turn to face their detected target each perception tick. Enemy presentation clips resolve from the loaded primary weapon's authored full-body stand, moving and fire clip ids, falling back to scripted `PlayAnimation` ids for unarmed or dead agents; the world loader also resolves each primary `Gun` task's `gun_model`, uses its authored stand clip for the initial character pose where the skeleton supports it, and attaches that weapon model to the terminal bone of the loaded skeleton's unskinned auxiliary chain so host position, heading and animation sync moves body and weapon together. World-side patrol fallback leg speeds use the same loaded player locomotion walk/run root-motion values rather than fixed tuning constants. Firing applies the authored aim-precision factor to distance-interpolated hit probability, deterministic recoil-threshold recovery pauses extend firing cadence, close combat uses loaded knife range with authored hit probability/damage, and grenade throws serialize authored throw probability, min/max range, fly/random-fly and explode/random-explode timers into a gravity-driven projectile stepped through the recovered oriented rigid-body contact solver and fuse detonation at the projectile's actual position. Loaded `<GRENADE>` physics-definition dimensions set the projectile collision skin radius and box inertia, its bone/contact descriptors resolve loaded model `MVTX` contact points with authored restitution and friction, the penultimate/final tuning values set the resting speed and angular rest thresholds, and the first positive payload integer sets the explosion fragment budget; gravitational acceleration is a recovered engine constant, the solver applies 30 Hz gravity/integration, spin/air damping, contact impulse/friction and penetration clearing, and a profile lacking loaded rigid-body contact geometry fails closed on contact instead of inventing a response. Blast damage reads the loaded `WEAPON_ID_GRENADE` explosion radius/falloff/damage-factor TagItem extras with linear falloff beyond the radius. Active difficulty comes from the loaded `config.qvm` profile when present, falling back to the retail profile default. AI script settings are reapplied to each agent after create/idle and every dispatched event, covering vision limits, script invulnerability, the recovered instant-death flag and the scripted death animation clip id; player hits and explosions route `TakingDamage` and `Dead` script events to affected agents before explosion-family event dispatch. `AlarmControl` state transitions emit native `AlarmChanged` object events, update configured AI script alarm status for `AIFunction_GetAlarmControlStatus`, and dispatch `AlarmOn`/`AlarmOff` script events to configured agents. Scripted `AIAction_Activate` resolves loaded `Switch` and `StationaryGun` target positions, moves the agent to the target using its authored run/walk mode, presses the switch or marks the gunner occupied on arrival, and `AIFunction_GetGunnerStatus` reads that occupied state. `AIAction_FireAtTask` resolves the referenced loaded mission task position across placement and actor task records and aims the agent at that target. `EditVariable` initializes `nValue` from its declared `Initial value` field and evaluates the declared `Add`/`Sub` expressions per tick; `DefineComputerObjective` groups declared complete/failed expression fields per objective and uses each loaded `Objective N Text Resource` value as its HUD label. `AreaActivate` loads its oriented box center, raw Euler rotation, dimensions and criteria selectors (`CRITERIA_HUMAN`, `CRITERIA_HUMAN0`..`CRITERIA_HUMAN7`, `CRITERIA_VEHICLE`) from mission data, fails closed on unknown criteria tokens, and each tick counts live matching humans and loaded vehicle placements inside the box into `nActive`; the host feeds player, paired soldier/AI and vehicle positions from mission data without hardcoded area tables. Required object-behavior fields consumed by `Door`, `Elevator`, `SCamera` and `GuardGenerator` are read from projected task declarations and missing fields fail closed instead of falling back to guessed timings, speeds, view-cone sizes or spawn limits. Required model-variant strings for `Switch`, `Terminal` and `ExplodeObject` are also loaded verbatim and fail closed when missing; empty strings remain valid authored values. Required `StatusMessage` presentation fields (`Text`, `Sprite`, `Sound`, `Is send once`, `Cutscene message`, `Duration`) and `CutScene`/`EditCamera` setup fields (`Initial run`, `Time scale`, `Start time (seconds)` and every declared camera field) also fail closed at load or step instead of using invented defaults. Remaining required task fields (`AnimTask`/`Switch` setup and expression fields, `EditVariable` initial value, `LevelTimer`/`LevelFlow`/`ConditionalContainer` expression bindings, `SCamera`/`GuardGenerator` gate expressions, and explodable-task explosion expression/delay), scalar setup defaults and missing explosion delays likewise fail closed; empty expression source strings remain loaded no-op/fallback values where shipped missions use them. Malformed object expression text present in shipped data is ignored like the retail compiler error path, while flow expressions remain fail-closed. AI script action callbacks are all parsed into typed action records from loaded bytecode; actions with supported native semantics apply them. `AIAction_FallFlat` refuses on stair graph nodes or when the event lies inside the loaded lie-down minimum distance and otherwise starts a script-duration prone tick counter; `AIAction_RunPanicking` requires the event within the script threshold and installs a run-mode route to the best reachable non-view graph node beyond it; `AIAction_Stunned`, `AIAction_KickGrenade` and `AIAction_PlaySound` have no shipped callers and remain inert records without inferred state transitions.
+- `ConditionalContainer` executes `Run at start`/`Run at stop` on rising/falling edges.
+- It gates descendant cutscenes while disabled, skips task updates and clears hidden sound drives.
+- Sound/ambient/animation drivers observe the gate to release or pause.
+- It resolves every ancestor container so disabled branches hide scene placements.
+- It counts numeric truthy conditions.
+- Flow tasks evaluate state/VarString expressions each tick with script constants.
+- Constants include `GAME_FREQUENCY`, `WORLD_METER` and `MATH_PI`.
+- Script commands in `flow/commands.rs` are native expression handlers returning recovered values.
+- They update flow-script state such as mission id, input/menu/music flags and volumes.
+- They also handle cutscene deletion, LevelFlow queries, subtitles and status-message clearing.
+- Host gates input on `Game_DisablePlayerInput`/`Game_EnablePlayerInput`.
+- It exposes flow state to gameplay/HUD consumers.
+- `step()` advances one reference 1/30 s step.
+- `advance(delta_seconds)` advances timers, cutscene, animation, doors and edit variables.
+- It accumulates whole 30 Hz combat updates for cadence, reload and AI fire-order delays.
+- `hud()` exposes objectives/messages/timers/tick/outcome.
+- `set_symbol()` feeds external expression state.
+- `cutscene_camera_pose()` exposes active render-local camera basis/FOV.
+- `set_task_position()` feeds moving task positions.
+- `restart()` restores flow, object, cutscene, ambient-listener and task-position state.
+- It restores the finalized post-binding snapshot and preserves `AnimTask` bindings/params.
+- `GameplaySession::retry()` resets pickup, weapon, projectile, stationary-gun and input-journal.
+- It resets AI templates, combat-tick remainder, idle-tick, camera state and mission revision.
+- State-bearing object tasks initialize/update in mission order through `flow/objects/`.
+- `AnimTask` evaluates `Run`, retains latched flag, advances `nTick` while running.
+- Every ancestor `ConditionalContainer` must be enabled.
+- It decodes required `TargetID` and variable-width `AnimData` count/code/value keyframes.
+- `0x20` delay entries round to integer ticks.
+- It advances delay-gated parameter slots and resolves linked target raw task index.
+- It emits one ordered dispatch per crossed global 30 Hz tick.
+- `Door` evaluates locked/open/close expressions and seeds progress from `Position slider`.
+- It interpolates open/close over `Open time`, tracks open/closed/last states and ticks.
+- Lock interaction uses `Pick lock time (s)` when `Pickable` or toggles open request.
+- It emits cues on completion at the base position.
+- It runs the move sound only while moving, honoring its loop flag.
+- Loaded door placement/motion fields produce render-local open poses.
+- Slide/swing presentation remains provisional pending playtest.
+- `Switch` evaluates `On`, seeds `isOn`/`isLastOn` from `Initial on`.
+- It pulses `isPressed` into `isLastPressed` over two-tick settle window on interaction.
+- Device tasks evaluate on/power, detection and explosion expressions.
+- Device tasks include `Terminal`, `AlarmControl`, `SCameraControl`, `Generator`, `Radio`.
+- They include `ExplodeObject`, `GenericTBA` and `PlaceExplosiveTBA`.
+- They apply explosion delays, clear timed pulses and track hack/use/completion state.
+- Terminal hacks and generic activations honor `Hack Time (s)`/`Activate Time (s)`.
+- They then set `isHacked`/`isHackedThisTick` or `isFinished`/`isFinishedThisTick`.
+- Missing or malformed timing fields fail closed.
+- `AlarmControl` evaluates enable/trigger/alarm expressions and records `nTriggerLastTick`.
+- Pickups latch `isPickedUp`; searches honor `Search Time (s)` before latching `isSearched`.
+- `Elevator` resolves `SplineObj taskid` through the task tree.
+- It samples waypoint spline (or endpoint interpolation for `Linear`).
+- It advances path distance with recovered speed ramp/inertia constants.
+- It evaluates `Can start`, `Floor up`/`Floor down` and ten `Wanted floor N` expressions.
+- It publishes floor/wanted-floor/moving/start/stop state.
+- It emits start/stop one-shots and maintains move sound only while traveling.
+- It exposes render-local `ElevatorPose` snapshots and emits `ElevatorArrived` on settle.
+- Ambient lists select one sound after a real-time countdown inside oriented area volume.
+- They follow the listener as a flat bed and honor authored loop flags.
+- One-shots stay active until area fade-out rather than retriggering.
+- They re-arm on fade-out using recovered delay scale.
+- Ancestor container gating pauses hidden areas and suppresses playback requests.
+- Hidden vehicle sound, open-door and can-fire gates stay false.
+- Hidden radar dishes and AI gun turrets pause and mute their sound states.
+- Intro/outro cutscenes therefore do not expose hidden ambient loops early.
+- `SCamera` tracks enable/explosion state, lens pitch slew and sweep bounds/speed/delay.
+- It tracks target within yaw limits, view-cone tests, occlusion and detection delay.
+- It tracks `isDetection`/`isLastDetection`/`nDetectionTime`.
+- `scamera_poses()` exposes render-local pivots, yaws, view-cone limits and ranges.
+- `GuardGenerator` resolves child `HumanSoldier`/`HumanAI` template via task tree.
+- It evaluates `Generate guards`, maintains `isOn`/`isSpawned`/`nSpawns`.
+- It emits `GuardSpawned` events with template and instance ids and respects `Max spawns`.
+- It respawns after host-reported guard death.
+- Template descendants are withheld from static placements and start dead until spawned.
+- `ConditionalSound` latches edges into playback generations and resolves loaded definitions.
+- `BinocularOverlayHolder` evaluates `Visible expression` into `isVisible`.
+- `AIStationaryGunHolder` evaluates `On expression` into `isOn`.
+- Sound playback converts authored raw z-up offsets by 4096 into render-local metres.
+- `SetSoundInstancePosition` discards root leaf offset while keeping named-group offsets.
+- Owner-transform sources keep leaf offsets, rotated by authored/radar orientation.
+- Authored min/max distances stay metres and drive linear rolloff and lateral pan.
+- Named SoundDef events stay spatial unless marked relative to microphone.
+- Simple `ConditionalSound` streams use flags-0 non-spatial listener-relative path.
+- Simple streams ignore authored position and use engine default 0..1 m distances.
+- Missing named SoundDef entries queue no fabricated sample voice.
+- Cutscene entry clears stale voices, one-shots and queued PCM but keeps same-frame requests.
+- It suppresses hidden animation-trigger and world sound sources.
+- `ExplodeObject` emits `ExplodeObjectExploded` on detonation; host spawns provisional burst.
+- `Game_CutsceneDelete` clears transient cutscene effects.
+- `apply_interaction(task_id, prompt_key)` consumes completed player interactions.
+- `set_task_flag`/`set_task_integer` and raw-index accessors provide validated state updates.
+- Switch, terminal and explode-object tasks select model stems through `object_models()`.
+- `GameplaySession` wires player death into every `HumanPlayer_<id>.isDead`.
+- It wires AI alert/engage into `HumanAI_<id>.isDetection`.
+- It feeds completed interactions into object state and updates SCamera observer/LOS geometry.
+- It consumes `GuardSpawned` to activate templates, seed AI scripts and report dead guards.
+- It advances AI placements with perception, events, graph movement, patrol and facing.
+- Native AI navigation graphs decode node positions, criteria and route tables.
+- Graphs resolve nearest visible nodes and hop sequences.
+- They drive scripted node orders and authored patrol paths.
+- Per-node 20x20 occupancy grids with weighted 5x5 footprints are engine-native.
+- Cover/panic selection uses graph reachability, criteria, thresholds and tracking distances.
+- The full occupancy grid remains an explicit engine-native gap pending mapping evidence.
+- `Gun` child tasks under soldiers and the player project weapon ids and slots.
+- Host resolves soldier primary slot against weapon definitions and AI config profile.
+- Firing sequences and cooldowns use authored delays on 30 Hz combat updates.
+- Hit probability is distance-interpolated; `damage_scale` scales weapon damage.
+- Deterministic shot rolls apply damage to player health.
+- AI walk/run speeds derive from loaded player locomotion root-motion grid.
+- AI config drives tracking timeouts, combat movement delays, evasion and stance selection.
+- It drives lie-down distance gating and reachable non-view cover routing.
+- Soldier headings convert raw gamma to engine forward convention with model-local `-Z`.
+- Engaged agents turn to face detected targets each perception tick.
+- Enemy clips resolve primary weapon stand/moving/fire ids, falling back to scripted ids.
+- World loader resolves primary `Gun` `gun_model` and uses authored stand clip initially.
+- It attaches weapon to terminal bone of the loaded unskinned auxiliary chain.
+- Patrol fallback leg speeds use loaded locomotion walk/run root-motion values.
+- Firing applies aim-precision factor to hit probability; recoil pauses cadence.
+- Close combat uses loaded knife range with authored hit probability/damage.
+- Grenade throws serialize probability, range, fly and detonate timers.
+- Projectiles use gravity, recovered oriented rigid-body contact solver and fuse detonation.
+- `<GRENADE>` dimensions set skin radius and box inertia.
+- Bone/contact descriptors resolve loaded `MVTX` contact points with restitution/friction.
+- Penultimate/final tuning values set resting speed and angular rest thresholds.
+- First positive payload integer sets explosion fragment budget.
+- Gravity is a recovered constant; solver runs 30 Hz with damping and penetration clearing.
+- Missing rigid-body contact geometry fails closed instead of inventing a response.
+- Blast damage reads `WEAPON_ID_GRENADE` radius/falloff/damage-factor extras with linear falloff.
+- Active difficulty comes from loaded `config.qvm` profile, else retail default.
+- AI settings reapply after create/idle and dispatched events for vision and invulnerability.
+- They cover instant-death flag and scripted death animation clip id.
+- Player hits/explosions route `TakingDamage` and `Dead` script events before dispatch.
+- `AlarmControl` transitions emit `AlarmChanged`, update AI alarm status and send on/off events.
+- `AIAction_Activate` resolves switch/stationary-gun targets and moves using run/walk mode.
+- It presses switch or marks gunner occupied on arrival; `AIFunction_GetGunnerStatus` reads it.
+- `AIAction_FireAtTask` resolves referenced task position and aims the agent.
+- `EditVariable` initializes `nValue` from `Initial value`, evaluates `Add`/`Sub` per tick.
+- `DefineComputerObjective` groups expressions and uses `Objective N Text Resource` labels.
+- `AreaActivate` loads oriented box, rotation, dimensions and criteria selectors.
+- Criteria are `CRITERIA_HUMAN`, `CRITERIA_HUMAN0`..`CRITERIA_HUMAN7`, `CRITERIA_VEHICLE`.
+- Unknown criteria fail closed; each tick counts matching humans/vehicles into `nActive`.
+- Host feeds player, paired soldier/AI and vehicle positions without hardcoded tables.
+- Required `Door`, `Elevator`, `SCamera`, `GuardGenerator` fields are read from declarations.
+- Missing required fields fail closed instead of guessing timings, speeds, cones or limits.
+- Required `Switch`, `Terminal`, `ExplodeObject` model variants load verbatim; empty is valid.
+- Required `StatusMessage` and `CutScene`/`EditCamera` setup fields fail closed.
+- Remaining required task fields, scalar defaults and missing explosion delays fail closed.
+- Empty expression strings remain no-op/fallback values where shipped missions use them.
+- Malformed object expression text is ignored like retail compiler errors; flow stays fail-closed.
+- AI script actions parse into typed records from loaded bytecode; supported ones apply.
+- `AIAction_FallFlat` refuses on stairs or inside lie-down minimum distance; starts prone counter.
+- `AIAction_RunPanicking` requires event within threshold and installs a non-view route.
+- `AIAction_Stunned`, `AIAction_KickGrenade`, `AIAction_PlaySound` have no callers; inert.
 
 ## Player controller
 
-`GameplaySession` initializes the player's owned weapon runtimes from the mission `HumanPlayer` child `Gun` tasks resolved against loaded weapon definitions, falling back to the first usable `weapon_cycle` entry when a mission omits loadout tasks, and selects the primary slot-zero gun as active. Reserve limits come from `DefineHumanPlayerAmmoLimit`, reserve counts come from mission child `AddAmmo` tasks resolved through loaded `AMMO_ID_*` constants and clamped by those limits, and unknown loadout weapon or ammo bindings fail closed. Each owned weapon keeps its own `WeaponRuntime` magazine, cooldown and reload state across switches. World `GunPickup` and `AmmoPickup` tasks project authored positions, orientations and script enum ids; world assembly places their resolved `gun_model`/ammo `pickup_model` models (skipping the shipped empty-id quirk) and gameplay resolves each pickup against loaded definitions, checking the recovered minimum pickup radius (`2867.2` raw units, about 0.7 m) and 1 m vertical delta each gameplay update. Collected gun pickups grant a new weapon runtime or, when already owned, add one loaded magazine's worth of reserve ammo to the calibre-matched inventory; ammo pickups add their authored amount within inventory limits, picked-up tasks update `isPickedUp` flow state, and pickup state resets on retry/mission restart. Remaining engine-native/presentation gaps for pickups are pickup sounds, label/notification UI, pickup lock, duplicate-pickup amount confirmation and weapon-drop physics. Holding fire while captured consumes the authored magazine cadence, with each weapon's `Rounds/Minute` rounded to recovered 30 Hz shot-interval ticks and player/mounted weapon cadence and reload counters advanced on fixed 30 Hz combat updates accumulated from real frame delta so firing stays frame-rate independent; single-shot weapons queue a random loaded fire sample per shot, while automatic weapons start the loaded `Fire Sound Loop/Single Sample` as a continuous looping voice while trigger, burst allowance and clip remain active and play `Fire Sound Loop End Sample` when firing stops; each shot resolves a `WeaponDefinition` hitscan against loaded AI actor spheres and world collision geometry, applies damage to agent health and marks dead soldiers through the flow `HumanSoldier_<id>.isDead` state. Reloading follows the loaded `reload_time` in 30 Hz ticks, consumes reserve ammunition by the weapon's calibre-matched ammo id, starts automatically on an empty trigger or from the explicit reload request, and blocks weapon switching until both the reserve-fill timer and the full authored HumanView reload clip finish; the host installs each loaded weapon's reload clip duration so the reload action remains locked after the magazine refills when the animation is longer, and the recovered weapon control state processes pending switch requests only after reload state 10 exits, so switch input during reload queues and applies on the following control tick. Automatic fire-loop sound also stays gated by the same reload/switch action lock, so holding fire after the magazine refills does not start a loop or alternate-fire effect until the reload animation finishes. Cycling next and previous skips unowned weapons and weapons marked not selectable when empty once magazine and reserve are exhausted; the nine loaded category groups select owned weapons directly with per-category cursors that reset when the selected group changes. A queued or direct switch starts the recovered non-skippable holster/equip animation rather than changing the weapon instantly: the first-person pose lowers toward `-35°` X and `-20°` Z at the recovered per-update angular steps over eleven 30 Hz updates, installs the target weapon at the lowered midpoint, and raises back to ready over eleven more updates while blocking fire, reload, movement clip changes and further switch inputs; the displayed rotation is continuously interpolated from real frame delta so the animation is smooth at any frame rate without changing the 30 Hz phase timing. An empty trigger auto-cycles to the next selectable owned weapon through the same holster/equip sequence. Player firing dispatches by the weapon's authored projectile task type: `TASKTYPE_GUNSHOT` fires hitscan rays with one-tick tracer segments and material-driven persistent surface/actor decal, gated concrete-dust, secondary-explosion and authored-model debris fragments for AI hits and world surface hits, `TASKTYPE_KNIFESTAB` treats negative magazine capacity as unlimited and performs three angled close-combat stab traces with impact feedback but no tracer, `TASKTYPE_GRENADE` throws a ballistic grenade-family projectile from the loaded gun-model point 2 firing anchor using the weapon's loaded `muzzle_velocity`, its matching `TASKTYPE_GRENADE` physics-definition dimensions/rest parameters, authored explosion radius/falloff/damage-factor TagItem extras and scripted fragment count, per-frame blast damage to AI actors and the player, and scripted `Explosion`/`Flashbang` AI event dispatch; `TASKTYPE_MINE` places a proximity mine at the player's feet using the loaded arming time, countdown time, activation radius and explosion radius extras plus the weapon damage factor, arming then triggering on the player or any living AI inside the activation radius before a counted-down explosion; `TASKTYPE_MISSILE` resolves the weapon's `Missile - Model` extra against a matching `TASKTYPE_MISSILE` physics definition, requires the direct steering token `MISSILE_TYPE_MISSILE_DIRECT`, launches from the loaded gun-model point 2 firing anchor, and flies a straight smoke-trailing projectile using the loaded muzzle velocity and effective range until world collision or range expiry, detonating with blast damage and scripted `Explosion` events; the medipack heals by its loaded per-round max-health factor. Non-firing binocular metadata and non-direct missile steering modes do not fall through to hitscan firing. Required script-declared grenade explosion extras, grenade physics definitions and fragment count, proximity-mine timing/radius extras and medipack heal factor fail closed when absent instead of using invented fallback values. Remaining engine-native/presentation gaps are mine placement overlap checks and trigger ownership policy, missile speed scaling/explosion radius/fragment values, and deeper view-model effects. The host renders transient combat effect descriptors only from authored sprite/decal art and descriptor-driven tints/scales, logging a diagnostic and skipping descriptors whose required art is missing, and receives transient material/explosion/motion sound requests through the same audio sink.
+- `GameplaySession` initializes player weapon runtimes from mission `HumanPlayer` child `Gun` tasks.
+- Tasks resolve against loaded weapon definitions.
+- Missing loadout falls back to first usable `weapon_cycle` entry; primary slot zero is active.
+- Reserve limits come from `DefineHumanPlayerAmmoLimit`.
+- Reserve counts come from mission child `AddAmmo` tasks resolved through `AMMO_ID_*`.
+- Counts clamp to limits; unknown loadout weapon or ammo bindings fail closed.
+- Each owned weapon keeps `WeaponRuntime` magazine, cooldown and reload state across switches.
+- World `GunPickup` and `AmmoPickup` tasks project positions, orientations and enum ids.
+- World assembly places resolved `gun_model`/`pickup_model` models, skipping empty-id quirk.
+- Gameplay resolves pickups against loaded definitions.
+- Minimum pickup radius is `2867.2` raw units (~0.7 m) with 1 m vertical delta.
+- Collected gun pickups grant a runtime or add one loaded magazine of calibre-matched reserve.
+- Ammo pickups add authored amount within limits.
+- Picked-up tasks update `isPickedUp`; pickup state resets on retry/mission restart.
+- Pickup gaps: sounds, label/notification UI, lock, duplicate confirmation, drop physics.
+- Holding fire consumes magazine cadence using `Rounds/Minute` rounded to 30 Hz ticks.
+- Player/mounted cadence and reload counters use fixed 30 Hz updates accumulated from frame delta.
+- Single-shot weapons queue a random loaded fire sample per shot.
+- Automatic weapons loop `Fire Sound Loop/Single Sample` while trigger, burst and clip allow.
+- They play `Fire Sound Loop End Sample` when firing stops.
+- Each shot resolves `WeaponDefinition` hitscan against AI actor spheres and world collision.
+- Damage applies to agent health; dead soldiers mark flow `HumanSoldier_<id>.isDead`.
+- Reload follows `reload_time` in 30 Hz ticks and consumes calibre-matched reserve ammo.
+- It starts automatically on empty trigger or explicit request.
+- Switching is blocked until reserve-fill timer and full HumanView reload clip finish.
+- Host installs reload clip duration so lock persists after magazine refill.
+- Pending switch requests process only after reload state 10 exits.
+- Switch input during reload queues and applies on the following control tick.
+- Automatic fire loop stays gated by reload/switch action lock.
+- Holding fire after refill does not start a loop or alternate fire until reload finishes.
+- Cycling next/previous skips unowned and non-selectable empty weapons.
+- Nine loaded category groups select owned weapons with per-category cursors.
+- Cursors reset when selected group changes.
+- Queued or direct switch starts non-skippable holster/equip animation.
+- Pose lowers to `-35°` X and `-20°` Z at recovered angular steps over eleven 30 Hz updates.
+- Target weapon installs at lowered midpoint; ready pose returns over eleven updates.
+- Switching blocks fire, reload, movement clips and further switch inputs.
+- Rotation interpolates from real frame delta smoothly without changing 30 Hz timing.
+- Empty trigger auto-cycles to next selectable owned weapon through the same sequence.
+- Player firing dispatches by authored projectile task type.
+- `TASKTYPE_GUNSHOT`: hitscan rays, one-tick tracers, material-driven decals for actor/world hits.
+- Gunshot also produces gated dust, secondary explosions and authored-model debris.
+- `TASKTYPE_KNIFESTAB`: negative magazine capacity is unlimited.
+- Knife stab performs three angled close-combat stab traces with impact feedback but no tracer.
+- `TASKTYPE_GRENADE`: ballistic grenade projectile from gun-model point 2 firing anchor.
+- It uses loaded `muzzle_velocity`, matching physics dimensions and rest parameters.
+- It uses explosion radius/falloff/damage-factor extras and scripted fragment count.
+- It applies per-frame blast damage to AI/player and dispatches `Explosion`/`Flashbang`.
+- `TASKTYPE_MINE`: proximity mine at player's feet with loaded arming/countdown times.
+- It uses activation/explosion radius extras plus damage factor.
+- It arms then triggers on player or any living AI in radius before counted-down explosion.
+- `TASKTYPE_MISSILE`: resolves `Missile - Model` extra to matching physics definition.
+- It requires direct steering token `MISSILE_TYPE_MISSILE_DIRECT`.
+- It launches from gun-model point 2 firing anchor and flies straight with smoke trail.
+- It uses muzzle velocity and effective range until world collision or expiry.
+- Detonation applies blast damage and dispatches scripted `Explosion` events.
+- The medipack heals by loaded per-round max-health factor.
+- Non-firing binocular metadata and non-direct missiles do not fall through to hitscan.
+- Missing grenade explosion extras/physics/fragments, mine extras or heal factor fail closed.
+- Remaining gaps: mine overlap/ownership policy, missile speed/radius/fragments, view-model effects.
+- Host renders transient combat effects only from authored art and descriptor tints/scales.
+- Missing art logs a diagnostic and skips the descriptor.
+- Material/explosion/motion sound requests go through the same audio sink.
 
-`PlayerController` provides the first-person controller: mission setup starts each fresh player at the authored `HumanPlayer` body-origin-derived feet height with no ground-contact flag, resolves immediate support only when already at surface height, and otherwise falls under recovered gravity on the first tick (retry restores the same authored spawn height); stance-dependent eye heights above grounded feet (1.618 m standing, 1.278 m crouched, each combining the recovered 0.928 m body-origin height with the recovered 0.69 m or 0.35 m target offset above the task origin), eight-direction run, alternate-gait and crouch root-motion velocities loaded from the retail player animation set and scaled by loaded `HumanPlayerGeneral` movement scale, jump/gravity/fall damage using the loaded vertical scale, and the recovered three-sample triangle-sweep movement shape rather than a capsule. Standing samples sit at 0.1/0.4/1.8 m and crouched at 0.1/0.2/1.3 m; grounded movement skips the lowest sample, airborne movement casts all three, wall hits require near-vertical normals, flatten the normal and project out by the recovered 0.0025 m skin while only blocking approaches and stopping unchanged slides, airborne low probes snap to upward floors and high probes clamp beneath ceilings with horizontal motion cancellation, and more than ten corrections abandon the move. Downward ground probing starts above the feet, retries upward when downward misses, keeps the recovered 0.5 m grounded, 0 m airborne and 2 m sliding snap budgets, records the surface normal for the recovered 45/50/60/80 degree slope-slide bands with 0.9 per-tick damping, and probes a ceiling within 1.8 m for the under-roof flag. Model collision uses recovered legacy-level separation: collision mesh level-zero detailed faces serve default-world traces, cameras, bullets and the recovered 0.05 m-above through 0.5 m-below ground-material probe, while level-one human collision serves player movement and ground support; character placements stay out of static collision geometry. Moving into nearby living humans is refused horizontally inside the recovered 1.8 m high, 0.55 m radius separation cylinder while the ground-settled height stands. View-cone interaction targets with hold progress, contextual third-person orbit only during interactions, stationary-gun view override offsets (0.2 m lateral, 0.5 m forward), pitch clamping to ±75 degrees, free-fly pause preserving state, and HUD/status snapshots separate from debug overlays remain. Grounded locomotion clip playback advances from `common/anims/000.iff` and emits material footsteps on authored event `1010` crossings; while active rain is present, each footstep also plays the matching non-looping `walk_rain_<slot>` one-shot definition rather than starting the looping ambient `rain_1`/`rain_2` bed; held Peek applies recovered HumanView lean offsets to the swept camera eye and zeroes them on release. `step_delta` advances by real frame delta without a fixed-rate cap, jump launch is edge-triggered and uses the loaded vertical speed converted with the recovered raw-tick-to-metres-per-second factor (`5 / 18`) while queueing the engine-named `jump_1` sound definition resolved from `common/sounds/sounds.qvm`, seeds persistent horizontal velocity from the normalized root-motion direction scaled by the loaded forward speed, accelerates airborne input by the loaded side-speed scale without drag, applies recovered fall acceleration and clears horizontal velocity on landing, and `camera_pose` resolves the current frame pose immediately after look input using the renderer right-axis convention. Every landing arms the recovered camera and view-model dip: `-clamp(fall_speed * 0.125, 0, 1) * 0.25 m` world-vertical offset sampled as `amplitude * sin(phase)` over fifteen 30 Hz logic ticks (`phase += pi / 15`, disarmed at `pi`), with the phase stepped by real elapsed game time so the half-second reaction keeps the same duration at any frame rate and the first-person rig taking another `0.075` share of that dip beyond the camera eye; this happens on harmless landings as well as damaging falls. Ground movement follows the animation grid for forward, backward, strafe and diagonal inputs, including the crouched grid, instead of a single forward/side speed assumption. `step()` remains the reference 1/30 s fixed-step wrapper for deterministic tests.
+- `PlayerController` starts each fresh player at authored body-origin-derived feet height.
+- No ground-contact flag starts; support resolves only when already at surface height.
+- Otherwise player falls under recovered gravity on first tick; retry restores spawn height.
+- Eye heights above grounded feet: 1.618 m standing, 1.278 m crouched.
+- Eye height combines 0.928 m body origin with 0.69 m or 0.35 m target offset.
+- Eight-direction run/gait/crouch velocities load from retail animation set.
+- Velocities scale by loaded `HumanPlayerGeneral` movement scale.
+- Jump/gravity/fall damage use loaded vertical scale.
+- Movement uses recovered three-sample triangle-sweep shape rather than a capsule.
+- Standing samples: 0.1/0.4/1.8 m; crouched: 0.1/0.2/1.3 m.
+- Grounded movement skips lowest sample; airborne casts all three.
+- Wall hits require near-vertical normals, flatten and project out by 0.0025 m skin.
+- Blocking occurs only on approaches; unchanged slides stop.
+- Airborne low probes snap to upward floors; high probes clamp beneath ceilings.
+- Ceiling clamp cancels horizontal motion; more than ten corrections abandon the move.
+- Downward ground probing starts above feet and retries upward on miss.
+- Snap budgets: 0.5 m grounded, 0 m airborne, 2 m sliding.
+- Surface normal feeds 45/50/60/80 degree slope-slide bands with 0.9 per-tick damping.
+- A ceiling probe within 1.8 m sets the under-roof flag.
+- Collision mesh level-zero detailed faces serve default-world traces, cameras and bullets.
+- Level zero also serves the 0.05 m-above through 0.5 m-below ground-material probe.
+- Level-one human collision serves player movement and ground support.
+- Character placements stay out of static collision geometry.
+- Nearby living humans refuse horizontal movement inside a 1.8 m high, 0.55 m radius cylinder.
+- Separation applies while the ground-settled height stands.
+- View-cone targets use hold progress; third-person orbit shows only during interactions.
+- Stationary-gun view overrides offsets: 0.2 m lateral, 0.5 m forward.
+- Pitch clamps to ±75 degrees; free-fly pause preserves state.
+- HUD/status snapshots stay separate from debug overlays.
+- Grounded locomotion clips advance from `common/anims/000.iff`.
+- Material footsteps emit on authored event `1010` crossings.
+- In active rain, footsteps play non-looping `walk_rain_<slot>` instead of looping rain beds.
+- Held Peek applies HumanView lean offsets to swept camera eye and zeroes them on release.
+- `step_delta` advances by real frame delta without a fixed-rate cap.
+- Jump launch is edge-triggered and uses loaded vertical speed times `5 / 18`.
+- It queues engine-named `jump_1` sound resolved from `common/sounds/sounds.qvm`.
+- Persistent horizontal velocity seeds from normalized root motion times loaded forward speed.
+- Airborne input accelerates by loaded side-speed scale without drag.
+- Fall acceleration applies; landing clears horizontal velocity.
+- `camera_pose` resolves current frame pose after look input using renderer right-axis convention.
+- Every landing arms camera/view-model dip: `-clamp(fall_speed * 0.125, 0, 1) * 0.25 m`.
+- Dip follows `amplitude * sin(phase)` over fifteen 30 Hz ticks (`phase += pi / 15`).
+- It disarms at `pi`; phase uses real elapsed game time for constant duration.
+- First-person rig takes another `0.075` share of the dip.
+- Harmless landings and damaging falls both trigger the dip.
+- Ground movement follows the animation grid for forward/back/strafe/diagonal inputs.
+- Crouched grid is included instead of a single speed assumption.
+- `step()` remains the reference 1/30 s fixed-step wrapper for deterministic tests.
 
 ## Gameplay runtimes
 
-The `systems` module provides Bevy-free deterministic runtime foundations: ten-channel 4800 Hz animation timing with six-tick blends, interpolation mechanism state machines, shared data-driven weapon/inventory/hitscan/damage rules, AI perception/team/patrol/event states, a mission AI QVM script runtime with mission/common profile loading on the generic `ScriptRuntime` with script-named native `AIAction_*`/`AIFunction_*` bindings, recovered event/action constants, action capture, nested default-handler dispatch and deterministic RNG, car/aircraft/train/turret/stationary-gun kinematics, sprite particle/explosion/tracer/decal descriptors with real-delta lifetimes, and a fixed 32-voice spatial audio mixer with linear/log attenuation, lateral pan, pitch clamp and 11-point graph envelopes. Weapon definitions and ammo drive runtime state without hardcoded weapon tables.
+- `systems` module provides Bevy-free deterministic runtime foundations.
+- Includes ten-channel 4800 Hz animation timing with six-tick blends and interpolation state.
+- Includes data-driven weapon/inventory/hitscan/damage rules and AI perception/team/patrol/event.
+- Includes mission AI QVM runtime with profile loading and `AIAction_*`/`AIFunction_*` bindings.
+- Includes recovered constants, action capture, nested default dispatch and deterministic RNG.
+- Includes car/aircraft/train/turret/stationary-gun kinematics.
+- Includes sprite particle/explosion/tracer/decal descriptors with real-delta lifetimes.
+- Includes fixed 32-voice spatial audio mixer with linear/log attenuation and lateral pan.
+- Audio mixer has pitch clamp and 11-point graph envelopes.
+- Weapon definitions and ammo drive runtime state without hardcoded weapon tables.
 
 ## Playtest verification refinements
 
-The host derives triangle collision geometry from loaded model collision meshes (skipping portal-marked faces), separating default-world level-zero faces from human-movement level-one faces and resolving model material rows without a global binding to the recovered `Ground` row, plus an on-demand terrain control-tree collider; it passes that collision world into the real-delta player controller and camera occlusion and advances player motion, mouse look, camera pose and gameplay systems every rendered frame, with yaw and strafe signs matching the free-fly camera. Footsteps and landing sounds use the surface material under the feet, including terrain and detailed level-zero model floors beneath the player hull. Completed missions can advance through the manifest next-mission id by
-locating the matching mission script under the data root, reloading mission data, flow, player spawn and AI state. Streamed audio voices use a four-second ring buffer with a 90% prefill target and decoder reset on loop rewind. Mission expressions tolerate absent or empty field values as zero-valued placeholders until the owning task subsystem updates them; flow/UI intrinsic calls resolve to native handlers with recovered return values, and all 14 location0 missions load, step
-and dispatch every AI event type in the opt-in corpus suite. The opt-in `every_shipped_qvm_script_resolves_native_calls` corpus test processes every shipped QVM file across definitions, configuration/language profiles, physics objects, animation triggers, magic objects, menu/LOD task scripts, intro/outro subtitles, common AI scripts and all mission scripts, statically checking every decoded CALL target against the appropriate runtime registry while loading the typed results;
-`retail_missions_update_object_task_state`, `retail_object_behaviors_travel_cameras_and_guards`, `retail_elevator_moves_along_authored_spline`, `retail_scamera_detects_observer_inside_cone` and `retail_guard_generators_spawn_and_reset_agents` exercise expression, elevator, camera and guard behavior against shipped level data. General physics-object simulation beyond grenades, menu/LOD runtime behavior, movie playback and full AI combat presentation remain follow-up subsystem
-work even though their script families and task-state bindings now resolve and load; AI grenade ballistic flight with world bounce/collision and player-to-AI tracer/decal effect descriptors are wired, cutscene viewport/filter/subtitle/audio/AnimTask/object/explosion presentation is wired with unit and all-mission corpus evidence, and the host renders transient combat effects and viewport weather through authored sprite/decal/weather assets and descriptor fields, with
-recovered depth/cull/blend, emission-order, 30 Hz frame, weather cell-grid, viewport-culling, corner-probed geometry-clipped terrain and camera-band slab semantics implemented, while exact transparent ordering relative to non-effect world batches and maintainer visual playtest remain open. Renderer consumption of native object model selections is wired: the world scene exposes authored switch, terminal and explode-object model variants with bound or baked lighting, the
-renderer spawns them as toggleable local-space variant entities, and the host syncs `PresentationVariant` active flags from live task-state selections.
+- Host derives triangle collision geometry from loaded model collision meshes.
+- Portal-marked faces are skipped; level-zero world and level-one human faces are separated.
+- Model material rows resolve without a global binding to recovered `Ground` row.
+- An on-demand terrain control-tree collider is also created.
+- Collision world passes to real-delta player controller and camera occlusion.
+- Player motion, mouse look, camera pose and gameplay systems advance every rendered frame.
+- Yaw and strafe signs match the free-fly camera.
+- Footsteps and landings use surface material under feet, including terrain and level-zero floors.
+- Completed missions advance via manifest next-mission id.
+- Host locates the mission script, reloads mission data, flow, spawn and AI state.
+- Streamed audio voices use a four-second ring buffer with 90% prefill target.
+- Decoder resets on loop rewind.
+- Mission expressions treat absent/empty field values as zero until subsystem updates them.
+- Flow/UI intrinsic calls resolve to native handlers with recovered values.
+- All 14 location0 missions load, step and dispatch every AI event type in corpus suite.
+- Opt-in `every_shipped_qvm_script_resolves_native_calls` processes every shipped QVM script.
+- It covers definitions, profiles, physics, triggers, magic objects, task scripts and subtitles.
+- It covers common AI scripts and all mission scripts, statically checking CALL targets.
+- `retail_missions_update_object_task_state` and other opt-in tests exercise shipped data.
+- Other tests cover object behaviors/cameras/guards, elevators, SCamera and guard generators.
+- Remaining follow-ups: general physics beyond grenades, menu/LOD, movies, full AI presentation.
+- Script families and task-state bindings for those resolve and load.
+- AI grenade flight/world bounce and player-to-AI tracer/decal descriptors are wired.
+- Cutscene viewport/filter/subtitle/audio/AnimTask/object/explosion presentation has tests.
+- Host renders combat effects and weather via authored sprites/decals/weather and descriptors.
+- Recovered depth/cull/blend, emission order, 30 Hz frame and weather cell-grid are implemented.
+- Weather viewport culling, corner-probed clipped terrain and camera-band slabs are implemented.
+- Exact transparent ordering relative to non-effect world batches and visual playtest remain open.
+- Renderer consumes native object model selections.
+- World scene exposes switch/terminal/explode-object variants with bound or baked lighting.
+- Renderer spawns toggleable local-space variant entities.
+- Host syncs `PresentationVariant` active flags from live task-state selections.
 
 ## Remaining native and presentation gaps
 
-Script-delivered names, declarations, constants, fields, expressions, states, events and shipped AI action records are loaded through the generic script runtimes and fail closed when required data is absent. The remaining open items are explicitly engine-native or presentation-side, not provisional script data:
-
-- **AI per-node occupancy reservation grid**: engine-native 20x20 cell grid with weighted 5x5 actor footprints (100 center, 50 adjacent, 25 edge) for cover/panic candidate selection; the exact grid-to-world mapping is not established by static evidence, so current selection uses loaded graph reachability, node criteria, script thresholds and authored tracking distances.
-- **Combat/device engine gaps**: proximity-mine placement overlap/ownership policy, missile speed scaling and explicit missile/mine explosion-radius and fragment fallbacks where no authored mapping is established.
-- **Other engine/runtime gaps**: general physics-object simulation beyond grenades, menu/LOD runtime behavior, pickup sounds/notifications/lock/duplicate-amount confirmation/weapon-drop physics, and deeper view-model/combat animation effects.
-- **Presentation-side gaps**: retail movie playback and MovieSubtitle runtime display remain separate, full menu/music task runtime screens remain follow-up, exact ordering relative to non-effect transparent world batches, decal scale semantics, muzzle flash and full AI damage/death presentation remain provisional, and rendered cutscene overlays/audio use host implementations pending maintainer playtest. Cutscene camera sampling, viewport letterbox/filters/shake, localized subtitles, conditional sound playback and music/SFX script state, AnimTask-driven vehicle/train motion, door/elevator poses, object visibility, scripted explosion effects and `Game_CutsceneDelete` transient effect cleanup are wired.
-- **Acceptance**: maintainer playtest remains the parity oracle for all behavior and presentation confirmations.
+- Script-delivered names, declarations, constants, fields, expressions, states load generically.
+- Shipped AI action records load generically and fail closed when required data is absent.
+- Remaining open items are explicitly engine-native or presentation-side.
+- **AI per-node occupancy reservation grid**: engine-native 20x20 grid with weighted 5x5 footprints.
+- Weights: 100 center, 50 adjacent, 25 edge for cover/panic candidate selection.
+- Exact grid-to-world mapping is unproven; selection uses graph reachability and criteria.
+- It also uses script thresholds and authored tracking distances.
+- **Combat/device engine gaps**: mine placement overlap/ownership policy.
+- Missile speed scaling and explicit missile/mine radius/fragment fallbacks also remain.
+- **Other engine/runtime gaps**: general physics beyond grenades and menu/LOD runtime behavior.
+- Pickup sounds/notifications/lock/duplicate confirmation/weapon-drop and deeper view-model effects.
+- **Presentation-side gaps**: retail movie playback and MovieSubtitle display remain separate.
+- Full menu/music task screens, non-effect transparent ordering and decal scale remain open.
+- Muzzle flash and full AI damage/death presentation remain provisional.
+- Rendered cutscene overlays/audio use host implementations pending maintainer playtest.
+- Wired: cutscene sampling, letterbox/filters/shake, subtitles and conditional sound playback.
+- Wired: music/SFX state, AnimTask vehicle/train motion, door/elevator poses and object visibility.
+- Wired: scripted explosions and `Game_CutsceneDelete` transient cleanup.
+- **Acceptance**: maintainer playtest remains the parity oracle for confirmations.
 
 ### Exhaustive gameplay fallback audit
 
-The remaining `unwrap_or`/`map_or` and constant-fallback sites in `igix-gameplay` were audited and classified as follows:
+- Remaining `unwrap_or`/`map_or` and constant-fallback sites were audited and classified:
 
 | Area / examples                                                                                                                                                                                                                                                                                                                                                                                                                                       | Classification                                | Disposition                                                                                                                                                                                                                                                                                                                      |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

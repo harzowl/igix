@@ -1,51 +1,294 @@
 # Static legacy renderer
 
-`igix-render` turns the Bevy-free `WorldScene` from `igix-world` into upload-ready Bevy meshes, images, custom materials, draw plans and entities. The crate follows the Bevy-first baseline in [ADR 0002](../adr/0002-renderer-baseline.md); Bevy stays confined to this crate and the host, and the public surface exposes scene planning plus camera helpers rather than renderer internals.
+- `igix-render` turns the Bevy-free `WorldScene` from `igix-world` into upload-ready Bevy meshes.
+- It also produces images, custom materials, draw plans and entities.
+- The crate follows the Bevy-first baseline in [ADR 0002](../adr/0002-renderer-baseline.md).
+- Bevy stays confined to this crate and the host.
+- The public surface exposes scene planning and camera helpers rather than renderer internals.
 
 ## Scene planning and plugin startup
 
-`RenderSceneData::from_world` builds all CPU assets and draw plans before the app opens its window. The resource holds structural counters, the display clear colour, the anchored spawn camera transform, upload-ready meshes and images, deterministic entity descriptors, and owned terrain source metadata. `StaticRenderPlugin` registers the custom material plugins, embeds the shaders and adds startup and per-frame systems. Startup consumes the CPU assets once: it inserts meshes and images, creates one shared material per model batch, spawns terrain draws, spawns merged world-space model batch entities with culling bounds, spawns separate local-space batch entities for every dynamic placement, and spawns the sky dome and one entity per cloud layer. A dynamic runtime resource advances scene time, samples `SceneDynamics` transforms every frame and poses skinned character section vertices only for placements that pass the camera frustum and screen-size culling test, updates dynamic entity transforms, culling bounds and animated mesh position attributes in place, and leaves static merged batches untouched. Hidden or tiny characters keep their previous mesh pose until they become cull-visible again, avoiding CPU skinning and mesh re-upload while off-screen. A runtime terrain resource retains the terrain source, texture handles and batch slots; when the camera moves, it evaluates only the camera-distance cut cell set. When the cut topology changes, it rebuilds cut mesh groups, hashes each batch, updates only changed mesh assets in place, and creates or retires draw entities as the active texture set changes. Morph weights and projection masks are evaluated per frame in the shared terrain vertex shader from Bevy's view transform, so ordinary camera motion does not rebuild or re-upload terrain meshes.
-
-The facade re-exports the crate as `igix::render`. The host supplies the window, camera entity and input systems, spawns the camera from the render position with `RenderPositionExt::to_bevy_transform` and `baseline_projection`, then updates it each frame. The renderer's camera tracking reads the active perspective `Camera3d` transform and projection after transform propagation, so resize aspect updates and camera motion feed fog and cloud uniforms without host coupling.
+- `RenderSceneData::from_world` builds all CPU assets and draw plans before the window opens.
+- It holds structural counters, display clear colour and the anchored spawn camera transform.
+- It holds upload-ready meshes/images, deterministic entity descriptors and terrain metadata.
+- `StaticRenderPlugin` registers material plugins, embeds shaders and adds startup/frame systems.
+- Startup consumes CPU assets once, inserting meshes/images and one shared material per batch.
+- It spawns terrain draws and merged world-space model batch entities with culling bounds.
+- It spawns separate local-space batch entities for every dynamic placement.
+- It spawns the sky dome and one entity per cloud layer.
+- A dynamic runtime resource advances scene time and samples `SceneDynamics` transforms every frame.
+- It poses skinned character vertices only for placements passing frustum and screen-size culling.
+- It updates dynamic transforms, culling bounds and animated mesh position attributes in place.
+- Static merged batches stay untouched.
+- Hidden or tiny characters keep their previous mesh pose until they become cull-visible again.
+- This avoids CPU skinning and mesh re-upload while off-screen.
+- A runtime terrain resource retains the terrain source, texture handles and batch slots.
+- When the camera moves, it evaluates only the camera-distance cut cell set.
+- When the cut topology changes, it rebuilds cut mesh groups and hashes each batch.
+- It updates only changed mesh assets in place and adds or retires draws as texture sets change.
+- Morph weights and projection masks are evaluated per frame in the shared terrain vertex shader.
+- They use Bevy's view transform, so ordinary camera motion does not rebuild terrain meshes.
+- The facade re-exports the crate as `igix::render`.
+- The host supplies the window, camera entity and input systems.
+- It spawns the camera from render position with `RenderPositionExt::to_bevy_transform`.
+- The projection is `baseline_projection`, then the host updates the camera each frame.
+- Camera tracking reads the active `Camera3d` transform and projection after propagation.
+- Resize aspect updates and camera motion feed fog and cloud uniforms without host coupling.
 
 ## Textures, colour and meshes
 
-Decoded LOOP pixels upload as `Rgba8Unorm` images with direct display-space bytes. No texture sRGB decode, tonemapping, bloom or deband dither is applied. The host marks the camera with `CompositingSpace::Srgb` so Bevy allocates a non-sRGB `Rgba8Unorm` main texture; because Bevy only permits non-linear compositing requests on `Camera2d` views, the render plugin suppresses the resolution warning and restores the resolved display-space flag for clear-colour conversion and the upscale blit. Custom fragment shaders keep lighting, fog and texture modulation in display space so hardware blending applies to display bytes like the retail fixed-function pipeline. Mip levels are generated on the CPU by 2x2 box averaging and stored layer-major; cloud samplers repeat with linear min/mag/mip selection while terrain, terrain-lightmap, object-lightmap and model-atlas samplers clamp to the edge, matching the fixed-function mesh and terrain pass filter states. Packed object-lightmap and model pages sit in 8-pixel-aligned blocks with 8-pixel wrapped or clamped edge fill, and atlas mip chains stop after four levels so coarse mip filtering never crosses block boundaries into neighbouring pages. Untextured model sections bind a white page in the model atlas, and unbound lightmap slots bind a 1x1 opaque white image at image index zero.
-
-Static model geometry is baked into render-local world-space batches per draw state and lightmap path, with position, base-atlas rectangle, UV, secondary lightmap-atlas UV and normalised vertex colour attributes. Static placements with loaded multi-level model LOD chains instead spawn per-level local-space batch entities; a per-frame culling system selects the active level from loaded explicit thresholds or implicit radius/complexity scales using live camera depth and hides every other level, including cutoffs past the authored distance. Dynamic placements instead emit separate local-space material batches with the same attributes and per-placement entity transforms; character batches replace position attributes and tangent-slot surface normals each frame from posed section vertices when culling keeps them visible, while trains, vehicles, rotating objects, turrets, scripted door/elevator/gun-holder placements and culled characters update their entity transforms and culling bounds; renderer override resources apply world-dynamics-sampled vehicle/train poses and scripted object poses and visibility without vehicle integration in the renderer. MEF sections sharing a draw state and lightmap path merge into one batch, and legacy clockwise model triangle indices are reversed to counter-clockwise GPU winding so outward faces remain visible under back-face culling; the generated sky dome keeps its inward-facing counter-clockwise winding. Alpha-blended sprite sections share one sprite batch regardless of per-section lightmap usage: lightmapped sections sample the packed object lightmap atlas while unlightmapped sections carry a sentinel secondary UV that skips the sample, and the sprite runtime retains triangle centroids and reorders each static or moving sprite batch's index buffer farthest to nearest from the live camera's horizontal yaw direction while preserving counter-clockwise winding, keeping vertical card ordering independent of camera pitch. Attachments owned by dynamic roots (vehicles, rotating objects, turrets, trains and characters) are excluded from merged static batches; authored sampling composes attachments onto sampled non-runtime parents, while the world runtime publishes vehicle and train attachment followers with the root poses, keeping wheels, glass and other sub-models attached during motion. Dynamic character placements carry a `CharacterAnimationSelection` link to their mission task; the host syncs gameplay position, facing, weapon-driven stand/moving/firing clip state and scripted fallback clips into it, and `SceneDynamics::sample_with_overrides` applies translation and facing overrides while validating the chosen clip against the skeleton animation set before falling back to the authored clip. Dynamic task pose publication uses root placements only so attachments sharing a raw task index cannot overwrite the root task pose. Enemy weapon batches follow the parent character's sampled weapon bone using the same validated clip and anchored animation clock. Model base textures and the white untextured fallback pack into one display-space atlas with aligned 8-pixel blocks filled by replicated wrapped edges; batch vertices store the base-atlas offset U/V and scale U in the normal slot, the model surface normal in the tangent slot for vertex lighting, and scale V in vertex colour alpha, and a material atlas flag selects remapped wrapped base UVs. Unbound placements retain per-vertex terrain-lightmap fallback colours in the world scene, while the renderer applies retail directional vertex lighting to lit model sections instead of multiplying those fallback colours into batches. Format-3 sections preserve the REND lightmap page selector and placement `.olm` pages pack into one display-space atlas with aligned 8-pixel blocks filled by replicated clamped edges; vertex secondary UVs are remapped into each page rectangle, and all lightmapped batches share the atlas texture. Terrain groups become three explicit mesh families: opaque base, additive material layers and multiplicative lightmap, batched into one mesh and draw entity per pass texture and lightmap chunk so cell count does not multiply draw calls. Terrain material groups split into projection-A and projection-B layer groups; base and additive meshes carry the layer UV at the detail endpoint in the primary slot, projection scale and axis mode in the secondary UV slot, mask mode and displacement parameters in vertex colour, and morph reference origin and cell scale in the tangent slot, while lightmap meshes carry lightmap UV and live projection scale in the two UV slots. A shared terrain vertex shader blends detail and coarse endpoints from the live camera weight, recomputes the projection UVs and mask from that weight, and the lightmap pass uses the same shared vertex shader. The sky dome is an inward-facing 20x15 vertex-coloured sphere, and cloud layers share one clip-space quad mesh whose entities opt out of Bevy frustum culling because their shader ignores the mesh's world-space bounds. `RenderSceneData` also carries the decoded retail pointer image when present so the host can install it as the native OS cursor image with the recovered hotspot. Selectable object model variants are excluded from merged static batches and emitted as local-space per-variant entities carrying `PresentationVariant` state; culling keeps unselected variants hidden, and the host toggles the active variant each frame from the gameplay session's live `object_models()` selection while preserving the initial spawn visibility until a selection exists.
+- Decoded LOOP pixels upload as `Rgba8Unorm` images with direct display-space bytes.
+- No texture sRGB decode, tonemapping, bloom or deband dither is applied.
+- The host marks the camera with `CompositingSpace::Srgb` for a non-sRGB `Rgba8Unorm` main texture.
+- Bevy permits non-linear compositing only on `Camera2d`, so the plugin suppresses the warning.
+- It restores the resolved display-space flag for clear-colour conversion and the upscale blit.
+- Custom fragment shaders keep lighting, fog and texture modulation in display space.
+- Hardware blending then applies to display bytes like the retail fixed-function pipeline.
+- Mip levels are generated on the CPU by 2x2 box averaging and stored layer-major.
+- Cloud samplers repeat with linear min/mag/mip selection.
+- Terrain, terrain-lightmap, object-lightmap and model-atlas samplers clamp to the edge.
+- This matches the fixed-function mesh and terrain pass filter states.
+- Packed object-lightmap and model pages sit in 8-pixel-aligned blocks with 8-pixel edge fill.
+- Edge fill is wrapped or clamped, and atlas mip chains stop after four levels.
+- This stops coarse mip filtering crossing block boundaries into neighbouring pages.
+- Untextured model sections bind a white page in the model atlas.
+- Unbound lightmap slots bind a 1x1 opaque white image at image index zero.
+- Static model geometry bakes into render-local world batches per draw state and lightmap path.
+- Vertices carry position, base-atlas rect, UV, lightmap UV and normalised vertex colour.
+- Static placements with loaded LOD chains spawn per-level local-space batch entities.
+- Per-frame culling picks the active level from explicit thresholds or implicit radius/complexity.
+- It uses live camera depth and hides other levels, including cutoffs past authored distance.
+- Dynamic placements emit local-space material batches with the same attributes and transforms.
+- Character batches replace position and tangent-slot normals each frame from posed vertices.
+- Trains, vehicles, rotating objects, turrets and scripted door/elevator/gun-holder draws move.
+- Culled characters update their entity transforms and culling bounds.
+- Overrides apply world-dynamics-sampled vehicle/train and scripted poses/visibility.
+- The renderer performs no vehicle integration.
+- MEF sections sharing a draw state and lightmap path merge into one batch.
+- Legacy clockwise model triangle indices are reversed to counter-clockwise GPU winding.
+- Outward faces remain visible under back-face culling.
+- The generated sky dome keeps its inward-facing counter-clockwise winding.
+- Alpha-blended sprite sections share one sprite batch regardless of per-section lightmap usage.
+- Lightmapped sections sample the packed object lightmap atlas.
+- Unlightmapped sections carry a sentinel secondary UV that skips the sample.
+- The sprite runtime retains centroids and reorders each static or moving sprite batch per frame.
+- Reordering is farthest to nearest from the live camera's horizontal yaw direction.
+- It keeps counter-clockwise winding and vertical card order independent of camera pitch.
+- Attachments owned by dynamic roots are excluded from merged static batches.
+- Dynamic roots are vehicles, rotating objects, turrets, trains and characters.
+- Authored sampling composes attachments onto sampled non-runtime parents.
+- The world runtime publishes vehicle and train attachment followers with the root poses.
+- Wheels, glass and other sub-models stay attached during motion.
+- Dynamic character placements carry a `CharacterAnimationSelection` link to their mission task.
+- The host syncs gameplay position, facing and weapon-driven stand/moving/firing clip state into it.
+- The host also syncs scripted fallback clips.
+- `SceneDynamics::sample_with_overrides` applies translation and facing overrides.
+- It validates the chosen clip against the skeleton animation set, else uses the authored clip.
+- Dynamic task pose publication uses root placements only.
+- Attachments sharing a raw task index cannot overwrite the root task pose.
+- Enemy weapon batches follow the parent character's sampled weapon bone.
+- They use the same validated clip and anchored animation clock.
+- Model base textures and the white untextured fallback pack into one display-space atlas.
+- The atlas uses aligned 8-pixel blocks filled by replicated wrapped edges.
+- Batch vertices store base-atlas offset U/V and scale U in the normal slot.
+- They store the model surface normal in the tangent slot for vertex lighting.
+- They store scale V in colour alpha; a material atlas flag selects remapped wrapped base UVs.
+- Unbound placements retain per-vertex terrain-lightmap fallback colours in the world scene.
+- The renderer applies retail directional vertex lighting to lit model sections.
+- It does not multiply those fallback colours into batches.
+- Format-3 sections preserve the REND lightmap page selector.
+- Placement `.olm` pages pack into one display-space atlas with aligned blocks and clamped fill.
+- Secondary UVs remap into each page rect, and all lightmapped batches share the atlas.
+- Terrain groups become opaque base, additive material layers and multiplicative lightmap.
+- Each family batches into one mesh and draw entity per pass texture and lightmap chunk.
+- Cell count therefore does not multiply draw calls.
+- Terrain material groups split into projection-A and projection-B layer groups.
+- Base and additive meshes carry the layer UV at the detail endpoint in the primary slot.
+- They carry projection scale and axis mode in the secondary UV slot.
+- They carry mask mode and displacement parameters in vertex colour.
+- They carry morph reference origin and cell scale in the tangent slot.
+- Lightmap meshes carry lightmap UV and live projection scale in the two UV slots.
+- A shared terrain vertex shader blends detail and coarse endpoints from the live camera weight.
+- It recomputes the projection UVs and mask from that weight.
+- The lightmap pass uses the same shared vertex shader.
+- The sky dome is an inward-facing 20x15 vertex-coloured sphere.
+- Cloud layers share one clip-space quad mesh whose entities opt out of Bevy frustum culling.
+- Their shader ignores the mesh's world-space bounds.
+- `RenderSceneData` carries the decoded retail pointer image when present.
+- The host installs it as the native OS cursor image with the recovered hotspot.
+- Selectable object model variants are excluded from merged static batches.
+- They emit as local-space per-variant entities carrying `PresentationVariant` state.
+- Culling keeps unselected variants hidden.
+- The host toggles the active variant each frame from live `object_models()` selection.
+- Initial spawn visibility is preserved until a selection exists.
 
 ## Materials and pass state
 
-Six custom material assets cover the static baseline: model sections, terrain base, terrain additive, terrain lightmap, sky dome and cloud layers. Each material maps its world draw state's cull mode, depth-write flag and blend role onto a Bevy specialization. Pipeline specialization uses reverse-Z `GreaterEqual` depth comparison; passes that disable depth writes still compare against the cleared far depth, which keeps sky and cloud output behind already drawn world geometry while Bevy sorts the transparent phase.
-
-The model shader is a WESL vertex/fragment pair. The vertex stage transforms positions and tangent-slot surface normals through Bevy's mesh bindings, computes diffuse-only category-one ambient plus directional front/back vertex lighting when the section lighting flag is enabled, and computes display-space vertex fog from `view_from_world`. Lit static, dynamic and skinned model batches carry their base-atlas rectangle and lightmap-atlas UVs in vertex attributes. The fragment stage remaps wrapped base UVs into the model atlas, samples the display-space texture, and for lightmapped vertices with a non-sentinel secondary UV multiplies by the packed object lightmap atlas sampled with the remapped secondary UV set; unlightmapped vertices multiply by the source vertex colour and the vertex lighting term, including unlightmapped sprites sharing a batch with lightmapped sprites through the sentinel UV. It then applies the section alpha test and blends category fog over the shaded display-space colour. Sections whose source texture contains any transparent or translucent texels, including tree canopies, fences, wires and other cutout or graded-alpha sprite cards, use soft alpha blending that discards fully transparent texels and writes depth so intersecting or overlapping sprite cards resolve per-pixel occlusion while their softened edges composite over the scene. Fully opaque textures keep the opaque cutout state, and deferred sections flagged additive in their REND header suppress vertex lighting and fog modulation and render as unlit additive overlays without depth writes. Model alpha-mode selection follows the world blend role: opaque, alpha blend, additive premultiplied output with zero alpha, or multiplicative output with opaque alpha.
-
-Terrain triangles preserve their source winding, reversing index order only for reflected cell orientations, and all terrain passes cull back faces so visible steep and vertical faces stay front-facing while terrain geometry is not drawn from underneath. Terrain cut selection and the shared terrain WESL vertex shader both use the recovered Chebyshev camera separation, with the shader evaluating the recovered three-axis morph weight per vertex from the view's world camera position, blends detail and coarse position endpoints, applies the level-14 heightmap quadratic term and evaluates the crossfade mask formula in one pass. Terrain material groups emit both projection layers so live masks can fade between them without topology rebuilds. Terrain base and additive shaders sample the atlas texture with linear clamped filtering and multiply the display-space sample by the interpolated layer mask; the shared terrain vertex shader also computes the exponential fog factor from view depth. The first material group's projection-B layer is opaque, while later material groups and the other projection layer are additive. Additive output uses source-alpha zero and multiplies the layer sample by the fog factor so Bevy's additive blend adds source without attenuating destination while distant layers fade to black. The base shader mixes between the category fog colour and the lit colour by the vertex fog factor, and the lightmap shader samples lightmap UVs once per cell's first material group and mixes the sample toward white by the same fog factor before Bevy's multiply blend computes source times destination, so baked shadows fade with distance like the retail fixed-function pass. The sky dome shader emits the interpolated vertex colour times a neutral tint; cloud layers sample their texture, multiply by tint and source alpha with near-fade opacity, and output ordinary alpha blending.
+- Six custom material assets cover the static baseline.
+- They are model sections, terrain base/additive/lightmap, sky dome and cloud layers.
+- Each maps its draw state's cull mode, depth-write flag and blend role to a specialization.
+- Pipeline specialization uses reverse-Z `GreaterEqual` depth comparison.
+- Passes disabling depth writes still compare against the cleared far depth.
+- This keeps sky and cloud output behind drawn world geometry while Bevy sorts transparent items.
+- The model shader is a WESL vertex/fragment pair.
+- The vertex stage transforms positions and tangent-slot normals through Bevy's mesh bindings.
+- It computes diffuse-only category-one ambient plus directional front/back lighting when enabled.
+- It computes display-space vertex fog from `view_from_world`.
+- Lit static, dynamic and skinned batches carry base and lightmap atlas UVs in vertices.
+- The fragment stage remaps wrapped base UVs into the atlas and samples the display-space texture.
+- Lightmapped vertices with a non-sentinel secondary UV multiply by the object lightmap atlas.
+- The lightmap atlas sample uses the remapped secondary UV set.
+- Unlightmapped vertices multiply by the source vertex colour and the vertex lighting term.
+- Unlightmapped sprites share a batch with lightmapped sprites through the sentinel UV.
+- It applies the section alpha test and blends category fog over the shaded display-space colour.
+- Textures with any transparent or translucent texels use soft alpha blending.
+- Examples include tree canopies, fences, wires and other cutout or graded-alpha sprite cards.
+- Soft alpha blending discards fully transparent texels and writes depth.
+- Intersecting sprite cards resolve per-pixel occlusion while softened edges composite over scene.
+- Fully opaque textures keep the opaque cutout state.
+- Deferred additive REND sections suppress vertex lighting and fog modulation.
+- They render as unlit additive overlays without depth writes.
+- Model alpha-mode selection follows the world blend role.
+- Roles are opaque, alpha blend, additive premultiplied with zero alpha.
+- The fourth role is multiplicative with opaque alpha.
+- Terrain triangles preserve winding, reversing index order only for reflected orientations.
+- All terrain passes cull back faces so visible steep and vertical faces stay front-facing.
+- Terrain geometry is not drawn from underneath.
+- Terrain cut and the shared terrain WESL vertex shader use recovered Chebyshev separation.
+- The shader evaluates the three-axis morph weight from the view's world camera position.
+- It blends detail and coarse position endpoints and applies the level-14 heightmap quadratic term.
+- It evaluates the crossfade mask formula in the same pass.
+- Terrain material groups emit both projection layers so live masks fade without rebuilds.
+- Terrain base and additive shaders sample the atlas texture with linear clamped filtering.
+- They multiply the display-space sample by the interpolated layer mask.
+- The shared terrain vertex shader also computes the exponential fog factor from view depth.
+- The first material group's projection-B layer is opaque.
+- Later material groups and the other projection layer are additive.
+- Additive output uses source-alpha zero and multiplies the layer sample by the fog factor.
+- Bevy's additive blend adds source without attenuating destination while layers fade to black.
+- The base shader mixes between category fog colour and lit colour by the vertex fog factor.
+- The lightmap shader samples lightmap UVs once per cell's first material group.
+- It mixes the sample toward white by the same fog factor before Bevy's multiply blend.
+- Baked shadows therefore fade with distance like the retail fixed-function pass.
+- The sky dome shader emits interpolated vertex colour times a neutral tint.
+- Cloud layers sample their texture, multiply by tint and source alpha with near-fade opacity.
+- Cloud output uses ordinary alpha blending.
 
 ## Lighting, fog and sky motion
 
-Mission-start lighting uses object category one ambient and the selected directional light's direction, front colour and back colour for lit static, dynamic and skinned model sections through vertex-normal diffuse shading, while format-3 sections with a resolved `.olm` page sample the packed object lightmap atlas and bypass the directional lighting term. Object category one fog supplies model fog colour and density; one model material is shared per batch, and each vertex applies exponential category fog from view depth and the recovered density scale using Bevy's per-frame view transform. Rotating or moving the camera therefore updates shared view data without mutating model material assets. Both fog paths use the same density-to-rate helper and colour clamp and blend display-space colours. The earlier per-object linear fog range conversion remains deferred; its replacement uses the same exponential depth model as terrain fog and disables fog for zero non-finite density.
-
-Terrain uses category zero fog colour and an exponential per-metre rate derived from the same recovered density scaling. Terrain base, additive and lightmap materials stay static; their shared vertex shader reads Bevy's per-frame view transform directly, like model fog, so camera movement does not rewrite terrain material assets and no separate fog overlay pass is needed. The sky dome follows camera translation without rotation. Cloud layers project view rays onto the FlatSky plane using raw `ZPos` and `Distance` scales, near fade computed from the task fog amount, task UV scale, wrapped scroll offsets and opacity. Scroll offsets advance with frame delta converted by the provisional 30-tick scale and wrap into `0..1`.
+- Mission-start lighting uses object category one ambient and the selected directional light.
+- The directional light contributes direction, front colour and back colour.
+- Lit static, dynamic and skinned model sections use vertex-normal diffuse shading.
+- Format-3 sections with a resolved `.olm` page sample the packed object lightmap atlas.
+- They bypass the directional lighting term.
+- Object category one fog supplies model fog colour and density.
+- One model material is shared per batch.
+- Each vertex applies exponential category fog from view depth and the recovered density scale.
+- It uses Bevy's per-frame view transform.
+- Rotating or moving the camera updates shared view data without mutating model material assets.
+- Both fog paths share the density-to-rate helper, colour clamp and display-space blending.
+- The earlier per-object linear fog range conversion remains deferred.
+- Its replacement uses the same exponential depth model as terrain fog.
+- It disables fog for zero non-finite density.
+- Terrain uses category zero fog colour and an exponential per-metre rate from recovered scaling.
+- Terrain base, additive and lightmap materials stay static.
+- Their shared vertex shader reads Bevy's per-frame view transform directly, like model fog.
+- Camera movement therefore does not rewrite terrain material assets.
+- No separate fog overlay pass is needed.
+- The sky dome follows camera translation without rotation.
+- Cloud layers project view rays onto the FlatSky plane using raw `ZPos` and `Distance` scales.
+- Near fade uses the task fog amount, UV scale, wrapped scroll offsets and opacity.
+- Scroll offsets advance by frame delta via the provisional 30-tick scale and wrap into `0..1`.
 
 ## Pass ordering
 
-Bevy's opaque phase draws opaque terrain base draws and opaque model batches. Transparent phase items sort by view distance plus a material depth bias: sky dome first, cloud layers next, additive terrain overlays, multiplicative lightmaps, then alpha-blended model batches by distance. Within each alpha-blended sprite batch the sprite runtime sorts triangles farthest to nearest from the live camera's horizontal yaw direction and moving placement transform, so vertical card order does not swap as pitch changes, and per-pixel depth writes resolve intersecting cards before separate transparent phase items are ordered by Bevy's distance sorting. A per-frame object culling pass hides model batch entities outside the camera frustum or below a minimum projected screen-size fraction before visibility propagation, so tiny or off-screen batches skip render submission. This ordering is a lightweight approximation of the retail pass sequence and remains provisional until maintainer playtest comparison.
-
-The first-person hand and weapon batches live on render layer 1 and the host spawns a dedicated overlay `Camera3d` on that layer with camera order 1 and no colour clear, copying the main camera's transform and projection each frame. The overlay camera clears the shared reverse-Z depth buffer before drawing the weapon over the already-composited world, combat effects, decals and weather, so bullet holes, particles and world geometry cannot draw in front of the muzzle even at point-blank range; the main camera remains layer 0 for every world view while all viewer and gameplay UI targets the topmost overlay camera so its UI pass renders after the weapon and survives final compositing.
-
-Effect presentation loads authored LOOP effect sprites into framed display-space atlases, material decals and `snow.tex` into clamped display-space images, and uploads them with the shared scene through `EffectArtHandles`. Smoke particles, explosion fireballs and decals render as unlit billboard or surface-oriented quads through a dedicated effect material implementing the recovered fixed-function policy: depth test enabled, depth writes disabled and culling
-disabled; alpha blending uses source-alpha/inverse-source-alpha with constant RGB and alpha life fade, additive uses source-alpha/one with RGB scaled by life, and darkening uses zero-source/inverse-source-color with premultiplied RGB life fade. Effect descriptors emit in active-list order and each effect entity receives a camera-compensated material sort bias so Bevy's transparent phase draws separate card, decal and tracer entities in that descriptor order after visible
-world transparent batches; weather batches use a fixed earlier sort key. Sprite frames advance one frame per 30 Hz tick and clamp on the last frame, and tracers render as recovered one-pixel screen-space vertex-coloured lines clipped at the `409.6`-raw (0.1 m) near plane, with authored ammo start/end colours interpolated by shot-range fractions and per-endpoint alpha attenuated by camera depth and floored at `0.2`; segments projecting to zero screen length, such as camera-origin player shots, draw no visible primitive. Tracer lines share the same transparent depth/cull policy. Rain and snow run the recovered stateful 80-particle simulation (2048/204.8 raw depth steps, 24576 depth and 10895.36 lateral wraps, 307.2 spawn accumulator, 30..60 tick snow lifetime, 136.5333 drift scale) into four parity-selected particle buckets across a camera-centred 12×12 grid of 2.66 m cells using authored rain/snow selection, `Rain Alpha` multiplied by active fade, fade-scaled rain
-line-list segments (0.5 m at full fade, D3D line-list topology with no quad width) and snow cards (0.04 m at full fade) sampling `snow.tex`. `Traceline start/end` are converted with the 4096 raw-units-per-metre constant into the authored vertical probe band, and each frame probes the 13×13 cell-corner lattice against the QVM scene's loaded model and terrain collision geometry; unobstructed columns keep the band-bottom endpoint. Each cell takes the maximum probed height of its four corners. Vertical slab bases follow the recovered
-6 m-quantized camera-band anchor (12, 6 and 0 m bases above the anchor with a 6 m local span, rendered highest slab first), and every slab clips against the probed surface: a threshold below zero draws all height-sorted particles, a threshold above 6 m draws none, and intermediate thresholds draw only particles above the surface, so roofs, ceilings and terrain occlude weather without hardcoded interior rules. Each cell's full column volume is tested against the active
-perspective frustum so near columns crossing the view are not dropped. Weather and effect materials use explicit positive transparent sort keys after visible world transparent batches (weather base 10,000, effect base 20,000 with per-descriptor steps), so weather draws before effect entities while effect entities preserve descriptor emission order. Combat effects whose authored sprite/decal art is missing fail closed with a diagnostic and are not drawn; the shared white image remains only for white-textured tracer lines and viewport weather. Exact ordering relative to non-effect world transparent batches
-and visual feel remain provisional pending maintainer playtest.
+- Bevy's opaque phase draws opaque terrain base draws and opaque model batches.
+- Transparent phase items sort by view distance plus a material depth bias.
+- Order: sky dome, cloud layers, additive terrain overlays, lightmaps, then alpha models.
+- Alpha-blended model batches sort by distance.
+- Within each alpha-blended sprite batch the sprite runtime sorts triangles farthest to nearest.
+- Sorting uses the live camera's horizontal yaw direction and moving placement transform.
+- Vertical card order therefore does not swap as pitch changes.
+- Per-pixel depth writes resolve intersecting cards before separate items sort by distance.
+- A per-frame object culling pass hides model batches outside the camera frustum.
+- It also hides batches below a minimum projected screen-size fraction before visibility.
+- Tiny or off-screen batches skip render submission.
+- This ordering approximates the retail pass sequence until maintainer playtest comparison.
+- First-person hand and weapon batches live on render layer 1.
+- The host spawns a dedicated overlay `Camera3d` on that layer with order 1 and no colour clear.
+- It copies the main camera's transform and projection each frame.
+- The overlay camera clears the shared reverse-Z depth buffer before drawing the weapon.
+- The weapon draws over the composited world, combat effects, decals and weather.
+- Bullet holes, particles and world geometry cannot draw over the muzzle even at point-blank range.
+- The main camera remains layer 0 for every world view.
+- All viewer and gameplay UI targets the topmost overlay camera.
+- Its UI pass renders after the weapon and survives final compositing.
+- Effect presentation loads authored LOOP effect sprites into framed display-space atlases.
+- It loads material decals and `snow.tex` into clamped display-space images.
+- It uploads them with the shared scene through `EffectArtHandles`.
+- Smoke particles, explosion fireballs and decals render as unlit billboard/surface quads.
+- They use a dedicated effect material implementing the recovered fixed-function policy.
+- Depth test is enabled, depth writes are disabled and culling is disabled.
+- Alpha blending uses source-alpha/inverse-source-alpha with constant RGB and alpha life fade.
+- Additive blending uses source-alpha/one with RGB scaled by life.
+- Darkening uses zero-source/inverse-source-color with premultiplied RGB life fade.
+- Effect descriptors emit in active-list order.
+- Each effect entity receives a camera-compensated material sort bias.
+- The transparent phase draws card, decal and tracer entities in descriptor order.
+- They draw after visible world transparent batches.
+- Weather batches use a fixed earlier sort key.
+- Sprite frames advance one frame per 30 Hz tick and clamp on the last frame.
+- Tracers render as recovered one-pixel screen-space vertex-coloured lines.
+- They clip at the `409.6`-raw (0.1 m) near plane.
+- Authored ammo start/end colours interpolate by shot-range fractions.
+- Per-endpoint alpha is attenuated by camera depth and floored at `0.2`.
+- Segments projecting to zero screen length, such as camera-origin player shots, draw nothing.
+- Tracer lines share the same transparent depth/cull policy.
+- Rain and snow run the recovered stateful 80-particle simulation.
+- Constants: 2048/204.8 raw depth steps, 24576 depth and 10895.36 lateral wraps.
+- Constants: 307.2 spawn accumulator, 30..60 tick snow lifetime, 136.5333 drift scale.
+- They use four parity-selected particle buckets across a camera-centred 12×12 grid of 2.66 m cells.
+- Authoring selects rain/snow, and `Rain Alpha` multiplies active fade.
+- Rain draws fade-scaled line-list segments (0.5 m full fade, D3D topology, no quad width).
+- Snow draws 0.04 m cards at full fade sampling `snow.tex`.
+- `Traceline start/end` converts by 4096 raw-units-per-metre into the authored vertical probe band.
+- Each frame probes the 13×13 cell-corner lattice against model and terrain collision geometry.
+- Unobstructed columns keep the band-bottom endpoint, and each cell takes its corners' max height.
+- Vertical slab bases follow the recovered 6 m-quantized camera-band anchor.
+- Bases sit 12, 6 and 0 m above the anchor with a 6 m local span, drawn highest slab first.
+- Every slab clips against the probed surface.
+- A threshold below zero draws all height-sorted particles and above 6 m draws none.
+- Intermediate thresholds draw only particles above the surface.
+- Roofs, ceilings and terrain occlude weather without hardcoded interior rules.
+- Each cell's full column volume is tested against the active perspective frustum.
+- Near columns crossing the view are therefore not dropped.
+- Weather and effect materials use positive transparent sort keys after visible world batches.
+- Weather base is 10,000 and effect base is 20,000 with per-descriptor steps.
+- Weather draws before effect entities while effect entities preserve descriptor emission order.
+- Combat effects with missing authored art fail closed with a diagnostic and are not drawn.
+- The shared white image remains only for white-textured tracer lines and viewport weather.
+- Exact ordering relative to non-effect world transparent batches and visual feel stay provisional.
 
 ## Provisional behavior and deferred work
 
-`RenderSceneData::provisional_markers` records renderer assumptions awaiting playtest: CPU mip content and linear filtering, display-space colour and clear-colour path, model alpha/blend details, lighting direction sign and colour use, baked object-lightmap page binding scope, shared model and terrain fog formulas, dome tessellation and ordering, cloud projection and scroll constants, pass-order depth bias, the modern aspect-driven 73.74-degree vertical FOV policy, and ordering relative to non-effect transparent world batches. Attachment runtime behavior, animated lighting keyframes, gamma emulation, fixed-function ordered dither and custom transparent tie-break keys remain deferred; world assembly already preserves their source records, while static, deformed spline and skinned character placements consume loaded LOD chains, cutoffs and per-level skeletal poses.
+- `RenderSceneData::provisional_markers` records renderer assumptions awaiting playtest.
+- Markers: CPU mip content and linear filtering; display-space colour and clear-colour path.
+- Markers: model alpha/blend details; lighting direction sign and colour use.
+- Markers: baked object-lightmap page binding scope; shared model and terrain fog formulas.
+- Markers: dome tessellation and ordering; cloud projection and scroll constants.
+- Markers: pass-order depth bias; modern aspect-driven 73.74-degree vertical FOV policy.
+- Markers: ordering relative to non-effect transparent world batches.
+- Deferred: attachment runtime behavior, animated lighting keyframes, gamma emulation.
+- Deferred: fixed-function ordered dither and custom transparent tie-break keys.
+- World assembly already preserves their source records.
+- Static, spline and skinned character placements consume loaded LOD chains, cutoffs and poses.
 
 ## Invariants and failure policy
 
-Renderer planning assumes a validated `WorldScene`: model placements index existing shared models, section texture indices reference decoded model textures, terrain groups reference existing atlas blocks and lightmap chunks, and cloud layers reference decoded sky textures. World construction fails closed on malformed mission or resource input before renderer planning; the renderer reports warning and error counters as zero on a valid plan and leaves malformed world construction errors to `igix-world` diagnostics.
+- Renderer planning assumes a validated `WorldScene`.
+- Model placements index shared models; section texture indices reference decoded textures.
+- Terrain groups reference existing atlas blocks and lightmap chunks.
+- Cloud layers reference decoded sky textures.
+- World construction fails closed on malformed mission or resource input before renderer planning.
+- The renderer reports warning and error counters as zero on a valid plan.
+- Malformed world construction errors stay with `igix-world` diagnostics.

@@ -1,35 +1,29 @@
 # QVM gameplay data audit
 
-Tracking issue: [#368](https://github.com/harzowl/igix/issues/368).
+- Tracking issue: [#368](https://github.com/harzowl/igix/issues/368).
 
-This audit classifies every parsed QVM definition field and every gameplay
-constant/fallback in `igix-gameplay`, `igix-world`, `igix-render` and
-`igix-host`. Status meanings:
+- This audit classifies every parsed QVM field and gameplay constant/fallback.
+- Covered crates: `igix-gameplay`, `igix-world`, `igix-render` and `igix-host`.
+- Status meanings:
 
-- **Consumed** — loaded from the data and used by a runtime path.
-- **Engine-only** — recovered executable behavior that is not authored by QVM
-  data, with the recovered source recorded in code.
-- **Unused metadata** — parsed and preserved for diagnosis or future
-  presentation, but the recovered executable has no gameplay read of the value.
-- **Pending** — implementation or exact field semantics are unconfirmed; a
-  linked issue owns the remaining work.
-- **Removed** — a previous constant or fallback was deleted because loaded data
-  or fail-closed validation now covers the behavior.
-- **Excluded** — player profile/display/audio/input options and HUD
-  rendering/layout, explicitly outside this audit.
+- **Consumed** — loaded from data and used by a runtime path.
+- **Engine-only** — recovered executable behavior, not QVM data; source recorded in code.
+- **Unused metadata** — parsed and kept for diagnosis or presentation; no gameplay read.
+- **Pending** — implementation or semantics unconfirmed; a linked issue owns the work.
+- **Removed** — prior constant/fallback deleted; loaded data or fail-closed validation covers it.
+- **Excluded** — player profile/display/audio/input options and HUD layout; out of scope.
 
-Physical evidence comes from the local decompilation reference under
-`projectigi-decomp` (`src/gameplay`, `src/effects`, `src/physics`, `src/ai`,
-`src/config`, `src/system`) and the retail corpus tests. No game art,
-executable bytes or decompiler dumps are committed.
+- Physical evidence: local decompilation reference under `projectigi-decomp`.
+- Sources: `src/gameplay`, `src/effects`, `src/physics`, `src/ai`, `src/config`, `src/system`.
+- Evidence also comes from retail corpus tests.
+- No game art, executable bytes or decompiler dumps are committed.
 
 ## Weapon definitions
 
-Source: `crates/igix-gameplay/src/definitions/weapon_core.rs`,
-`weapon.rs`, `weapon_model.rs`; runtime: `host/player_fire.rs`,
-`host/player_combat.rs`, `host/player_loadout.rs`, `host/pickup.rs`,
-`host/ai_agents.rs`, `host/combat.rs`, `crates/igix-world/src/model/*`,
-`crates/igix-host/src/character_animation.rs`.
+- Source: `crates/igix-gameplay/src/definitions/weapon_core.rs`, `weapon.rs`, `weapon_model.rs`.
+- Runtime: `host/player_fire.rs`, `host/player_combat.rs`, `host/player_loadout.rs`.
+- Runtime: `host/pickup.rs`, `host/ai_agents.rs`, `host/combat.rs`.
+- Runtime: `crates/igix-world/src/model/*`, `crates/igix-host/src/character_animation.rs`.
 
 | Field                                                                    | Status          | Consumer or classification                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------------------------------------------------------------------ | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -80,9 +74,9 @@ Source: `crates/igix-gameplay/src/definitions/weapon_core.rs`,
 
 ## Ammunition definitions
 
-Source: `crates/igix-gameplay/src/definitions/ammo.rs`; runtime:
-`host/player_fire.rs`, `host/player_combat.rs`, `host/player_loadout.rs`,
-`host/pickups.rs`, `crates/igix-world/src/static_objects.rs`.
+- Source: `crates/igix-gameplay/src/definitions/ammo.rs`.
+- Runtime: `host/player_fire.rs`, `host/player_combat.rs`, `host/player_loadout.rs`.
+- Runtime: `host/pickups.rs`, `crates/igix-world/src/static_objects.rs`.
 
 | Field                       | Status          | Consumer or classification                                                                               |
 | --------------------------- | --------------- | -------------------------------------------------------------------------------------------------------- |
@@ -100,9 +94,9 @@ Source: `crates/igix-gameplay/src/definitions/ammo.rs`; runtime:
 
 ## Human player definitions
 
-Source: `crates/igix-gameplay/src/definitions/player.rs`; runtime:
-`player/controller.rs`, `host/player_loadout.rs`, `host/ai_agents.rs`,
-`host/ai_script` and player combat.
+- Source: `crates/igix-gameplay/src/definitions/player.rs`.
+- Runtime: `player/controller.rs`, `host/player_loadout.rs`, `host/ai_agents.rs`.
+- Runtime: `host/ai_script` and player combat.
 
 | Field                                | Status          | Consumer or classification                                                                                                                                                                                                                                                            |
 | ------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -122,8 +116,8 @@ Source: `crates/igix-gameplay/src/definitions/player.rs`; runtime:
 
 ## Material definitions
 
-Source: `crates/igix-gameplay/src/definitions/material/{mod,parse}.rs`;
-runtime: `systems/combat.rs`, `host/player_fire.rs`, `systems/effects`.
+- Source: `crates/igix-gameplay/src/definitions/material/{mod,parse}.rs`.
+- Runtime: `systems/combat.rs`, `host/player_fire.rs`, `systems/effects`.
 
 | Field                                                      | Status          | Consumer or classification                                                                                                                                                                                                                                                          |
 | ---------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -150,9 +144,9 @@ runtime: `systems/combat.rs`, `host/player_fire.rs`, `systems/effects`.
 
 ## Physics object definitions
 
-Source: `crates/igix-gameplay/src/definitions/physics.rs`; runtime:
-`host/combat.rs`, `host/player_devices.rs`, `host/player_projectiles.rs`,
-`crates/igix-world/src/dynamics/vehicle_runtime.rs`.
+- Source: `crates/igix-gameplay/src/definitions/physics.rs`.
+- Runtime: `host/combat.rs`, `host/player_devices.rs`, `host/player_projectiles.rs`.
+- Runtime: `crates/igix-world/src/dynamics/vehicle_runtime.rs`.
 
 | Field                                                        | Status           | Consumer or classification                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -184,8 +178,7 @@ Source: `crates/igix-gameplay/src/definitions/physics.rs`; runtime:
 | `effect_payload.explosion_mode`                              | Consumed         | Normal grenade vs flashbang event selection.                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `grenade_fuse_seconds()`                                     | Consumed         | Leading grenade payload value converted to player fuse seconds; missing/non-positive values fail closed.                                                                                                                                                                                                                                                                                                                                                 |
 
-Recovered engine explosion values are now named engine-only constants rather
-than unlabelled fallbacks:
+- Recovered engine explosion values are named engine-only constants, not fallbacks.
 
 | Value                                           | Recovered source                                                          | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -199,19 +192,19 @@ than unlabelled fallbacks:
 
 ## AI configuration and perception
 
-Source: `definitions/ai_config.rs`, `systems/ai_combat`, `systems/ai.rs`,
-`systems/ai_types.rs`, `host/ai.rs`, `host/ai_agents.rs`,
-`systems/ai_script`; config task `common/ai/settings.qvm`.
+- Source: `definitions/ai_config.rs`, `systems/ai_combat`, `systems/ai.rs`.
+- Source: `systems/ai_types.rs`, `host/ai.rs`, `host/ai_agents.rs`, `systems/ai_script`.
+- Config task: `common/ai/settings.qvm`.
 
-All 34 declared `HumanAIConfigItem` fields are projected by name and consumed by
-the AI combat/grenade/firing paths (`damage_scale`, `recoil_threshold`, movement
-delays, targeting timeout, tracking/liedown distances, evasive probabilities,
-hit probabilities/aim precision, firing sequence/shot delays, grenade
-probabilities/distances/timings, close-combat hit/damage, and firing clip
-percentages). Missing/malformed fields fail closed; duplicate profiles fail
-closed.
+- All 34 declared `HumanAIConfigItem` fields are projected by name.
+- They are consumed by AI combat, grenade and firing paths.
+- Path fields: `damage_scale`, `recoil_threshold`, movement delays, targeting timeout.
+- Path fields: tracking/liedown distances, evasive probabilities, hit probabilities.
+- Path fields: aim precision, firing sequence/shot delays, grenade probabilities.
+- Path fields: grenade distances/timings, close-combat hit/damage, firing clips.
+- Missing/malformed fields fail closed; duplicate profiles fail closed.
 
-Recovered engine defaults not declared by `settings.qvm`:
+- Recovered engine defaults not declared by `settings.qvm`:
 
 | Value                                                | Recovered source                                 | Status                                                                                                                                                                                                                                                                                                  |
 | ---------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -220,49 +213,43 @@ Recovered engine defaults not declared by `settings.qvm`:
 | Hearing 60 m                                         | `InitializeHumanAIConfigItem` default            | Engine-only and applied.                                                                                                                                                                                                                                                                                |
 | Aim alignment cone                                   | Loaded horizontal view half-angle (`view_gamma`) | `AiPerception::aim_tolerance_degrees` follows the loaded horizontal view cone (`50°` primary / `80°` secondary recovered defaults) instead of an unconfirmed `15°` placeholder; vertical `view_alpha` updates only the primary pitch cone. Full retail guard aim-solver timing remains tracked by #294. |
 
-AI script view settings (`SetViewLength`, `SetViewAlpha`, `SetViewGamma`,
-`SetAlarmViewLength`, `SetSecondaryView*`) are all applied to primary and
-secondary normal/alarm cones. `ViewAlpha` updates the vertical pitch limit,
-`ViewGamma` updates the horizontal view and firing-alignment cone, and all
-authored alarm/secondary lengths and angles are consumed; no loaded script
-view field is silently dropped.
-AI script `SetAnimationInterval(min, max)` converts loaded seconds to rounded
-30 Hz ticks, draws a deterministic initial delay and advances each living agent's
-timer on every flow tick to dispatch `AIEVENT_ANIMATION` when animation entries
-exist; malformed non-finite or negative intervals fail closed. Fixed-wing
-`Plane` gear/canopy control latches are propagated to runtime snapshots; their
-physical forces remain part of the #295 vehicle follow-up.
+- AI script view settings apply to primary and secondary normal/alarm cones.
+- Settings include `SetViewLength`, `SetViewAlpha` and `SetViewGamma`.
+- Also `SetAlarmViewLength` and `SetSecondaryView*`.
+- `ViewAlpha` updates the vertical pitch limit.
+- `ViewGamma` updates horizontal view and firing-alignment cone.
+- All authored alarm/secondary lengths and angles are consumed; none are dropped.
+- `SetAnimationInterval(min, max)` converts loaded seconds to rounded 30 Hz ticks.
+- It draws a deterministic initial delay and advances each living agent's timer.
+- It dispatches `AIEVENT_ANIMATION` on each flow tick when animation entries exist.
+- Malformed non-finite or negative intervals fail closed.
+- Fixed-wing `Plane` gear/canopy control latches propagate to runtime snapshots.
+- Their physical forces remain part of the #295 vehicle follow-up.
 
 ## Mission and static-object data
 
-Mission extraction preserves every raw `Task_New` call and argument in
-`MissionData::raw_tasks`; `GameplayTaskRecord` retains `raw_fields` and
-`trailing` values losslessly, so unknown or undeclared QVM fields are never
-silently discarded. Typed projections cover flow, triggers, effects, AI,
-placement, vehicle, stationary gun, animation, audio and object families.
+- Mission extraction preserves every raw `Task_New` call and argument in `raw_tasks`.
+- `GameplayTaskRecord` retains `raw_fields` and `trailing` values losslessly.
+- Unknown or undeclared QVM fields are never silently discarded.
+- Typed projections cover flow, triggers, effects, AI and placement families.
+- Typed projections also cover vehicle, stationary gun, animation, audio and objects.
 
-- Consumed mission/static fields are documented in
-  `docs/design/mission-loading.md` and `docs/design/world-assembly.md`.
-- Blocked mission-flow fields are tracked by
-  [#297](https://github.com/harzowl/igix/issues/297).
-- Blocked object task fields are tracked by
-  [#291](https://github.com/harzowl/igix/issues/291).
-- Blocked magic-object fields are tracked by
-  [#298](https://github.com/harzowl/igix/issues/298).
-- Blocked LOD/lighting/vehicle/train fields are tracked by
-  [#295](https://github.com/harzowl/igix/issues/295).
-- Blocked AI/sound/animation-trigger fields are tracked by
-  [#294](https://github.com/harzowl/igix/issues/294).
-- Blocked subtitle/menu QVM fields are tracked by
-  [#299](https://github.com/harzowl/igix/issues/299).
-- Blocked broad data-driven follow-up is tracked by
-  [#296](https://github.com/harzowl/igix/issues/296).
+- Consumed mission/static fields: `docs/design/mission-loading.md`.
+- Consumed mission/static fields: `docs/design/world-assembly.md`.
+- Blocked mission-flow fields are tracked by [#297](https://github.com/harzowl/igix/issues/297).
+- Blocked object task fields are tracked by [#291](https://github.com/harzowl/igix/issues/291).
+- Blocked magic-object fields are tracked by [#298](https://github.com/harzowl/igix/issues/298).
+- Blocked LOD/lighting/vehicle/train fields: [#295](https://github.com/harzowl/igix/issues/295).
+- Blocked AI/sound/animation-trigger fields: [#294](https://github.com/harzowl/igix/issues/294).
+- Blocked subtitle/menu QVM fields: [#299](https://github.com/harzowl/igix/issues/299).
+- Blocked broad data-driven follow-up: [#296](https://github.com/harzowl/igix/issues/296).
 
 ### Sound definition scripts (`common/sounds/sounds.qvm`)
 
-Source: `crates/igix-gameplay/src/definitions/sound.rs`,
-`sound_types.rs`, `sound_playback.rs`; runtime: `host/presentation.rs`,
-`host/presentation/sound.rs`, `host/audio`, `systems/audio.rs`.
+- Source: `crates/igix-gameplay/src/definitions/sound.rs`, `sound_types.rs`.
+- Source: `sound_playback.rs`.
+- Runtime: `host/presentation.rs`, `host/presentation/sound.rs`, `host/audio`.
+- Runtime: `systems/audio.rs`.
 
 | Field                                                                                                       | Status          | Consumer or classification                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ----------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -279,8 +266,8 @@ Source: `crates/igix-gameplay/src/definitions/sound.rs`,
 
 ### Animation-trigger definitions (`animtrigger/animtrigger.qvm`)
 
-Source: `crates/igix-gameplay/src/definitions/anim_trigger.rs`;
-runtime: `host/presentation.rs`, `host/audio`, world animation event sampling.
+- Source: `crates/igix-gameplay/src/definitions/anim_trigger.rs`.
+- Runtime: `host/presentation.rs`, `host/audio`, world animation event sampling.
 
 | Field                              | Status   | Consumer or classification                                                                                                                                                                                                                                                                                                                  |
 | ---------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -292,13 +279,11 @@ runtime: `host/presentation.rs`, `host/audio`, world animation event sampling.
 
 ### Magic-object definitions (`magicobj/magicobj.qvm`)
 
-Source: `crates/igix-mission/src/magic_objects.rs`; consumers:
-`crates/igix-world/src/model/attachments.rs`,
-`crates/igix-world/src/dynamics/cockpit.rs`,
-`crates/igix-world/src/dynamics/door.rs`,
-`crates/igix-world/src/dynamics/gear.rs`,
-`crates/igix-world/src/dynamics/rudder.rs`,
-`crates/igix-world/src/object_lightmap/metadata.rs`.
+- Source: `crates/igix-mission/src/magic_objects.rs`.
+- Consumers: `crates/igix-world/src/model/attachments.rs`.
+- Consumers: `crates/igix-world/src/dynamics/cockpit.rs`, `door.rs`, `gear.rs`.
+- Consumers: `crates/igix-world/src/dynamics/rudder.rs`.
+- Consumers: `crates/igix-world/src/object_lightmap/metadata.rs`.
 
 | Field                                         | Status          | Consumer or classification                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | --------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -326,9 +311,8 @@ Source: `crates/igix-mission/src/magic_objects.rs`; consumers:
 
 ### Mission manifest and terrain callbacks
 
-Source: `crates/igix-mission/src/extractor.rs`, `terrain.rs`,
-`builder/terrain_tables.rs`; runtime: `crates/igix-world/src/terrain`,
-host mission discovery.
+- Source: `crates/igix-mission/src/extractor.rs`, `terrain.rs`, `builder/terrain_tables.rs`.
+- Runtime: `crates/igix-world/src/terrain`, host mission discovery.
 
 | Definition              | Field                                                                          | Status          | Consumer or classification                                                                                                                                                                                                |
 | ----------------------- | ------------------------------------------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -343,10 +327,9 @@ host mission discovery.
 
 ### Static world and mission task field tables
 
-Every field declared by the retail mission corpus `Task_DeclareParameters`
-records is listed below. `raw_tasks` retains the lossless original callback
-arguments and `GameplayTaskRecord` retains unknown/trailing fields even where
-a typed projection or runtime consumer does not yet use a field.
+- Every field declared by retail `Task_DeclareParameters` records is listed below.
+- `raw_tasks` retains lossless original callback arguments.
+- `GameplayTaskRecord` retains unknown/trailing fields even if unused by a projection.
 
 | Task                  | Field(s)                                                                                                                                                                                                                                                                                                                                | Status          | Consumer / classification                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -479,29 +462,25 @@ a typed projection or runtime consumer does not yet use a field.
 | Train | `Displacement X`, `Displacement Y`, `Flip Direction`, `MaxSpeed`, `Model`, `Original thrust`, `Play Sound`, `Position`, `RailroadQTaskID`, `ThrustStep` | Consumed | World train spline placement, coupler geometry, throttle/position and flow-evaluated Play Sound expression gating the runtime train loop sound. |
 | Wire | `Model`, `Start position`, `Stop position` | Consumed | World wire model deformation between endpoints. |
 
-No `Task_DeclareParameters` records for the following task types occur in the
-retail mission corpus, so they have no field rows above: `Container`, `Static`
-and `Dynamic` are recognized taxonomy task types whose raw `Task_New` calls
-remain lossless in `raw_tasks` without typed fields; the effect callback
-families (`Fragment`, `FireBall`, `GunShotEffect`, `GunFlame`, `GunClip`,
-`GunMovingPart`, `GunCasing`, `BulletHole`, `Explosion`, `ExplosionSmoke`,
-`GlassShatter`, `FlashTask`, `GlowTask`) are emitted by effect code or use
-runtime configurations documented above; corpus level6/8/9 data names ordinary
-`Switch` task instances `AlarmSwitch` rather than using a distinct task type,
-so the regular `Switch` expression, pulse, destructible and model-state
-consumers apply; UI task types
-(`ControlsMenu`, `InputBox`, `ListBox`, `ScrollListBox`, `MenuScreen`,
-`ToggleBox`) are part of menu QVM loading tracked by
-[#299](https://github.com/harzowl/igix/issues/299); auxiliary scripts
-(`mipmap.qvm`, `animtrigger.qvm`, menu/intro scripts) are tracked
-by their linked issues above.
+- These task types have no `Task_DeclareParameters` records in the retail corpus.
+- `Container`, `Static` and `Dynamic` are recognized taxonomy task types.
+- Their raw `Task_New` calls stay lossless in `raw_tasks` without typed fields.
+- Effect callback families: `Fragment`, `FireBall`, `GunShotEffect`, `GunFlame`.
+- Effect callback families: `GunClip`, `GunMovingPart`, `GunCasing`, `BulletHole`.
+- Effect callback families: `Explosion`, `ExplosionSmoke`, `GlassShatter`.
+- Also `FlashTask` and `GlowTask`; emitted by effect code or documented configs.
+- Corpus level6/8/9 data names ordinary `Switch` instances `AlarmSwitch`.
+- Regular `Switch` expression, pulse, destructible and model-state consumers apply.
+- UI task types (`ControlsMenu`, `InputBox`, `ListBox`, `ScrollListBox`) load menus.
+- UI types also include `MenuScreen` and `ToggleBox`.
+- Menu QVM loading is tracked by [#299](https://github.com/harzowl/igix/issues/299).
+- Auxiliary scripts (`mipmap.qvm`, `animtrigger.qvm`, menu/intro scripts) are tracked above.
 
 ## Gameplay constants and fallbacks
 
-Every non-authored constant used in gameplay, world simulation or host
-presentation is classified below. Authored QVM values and recovered
-engine-only constants stay distinct; unresolved simplifications stay linked to
-an issue.
+- Every non-authored gameplay, world or host constant is classified below.
+- Authored QVM values and recovered engine-only constants stay distinct.
+- Unresolved simplifications stay linked to an issue.
 
 | Area / constant                                                                                                                                                                                                                                                     | Status                      | Evidence / classification                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -553,9 +532,9 @@ an issue.
 
 ## Exclusions
 
-- Player profile/display/audio/input options (`PlayerCore`, `PlayerDisplay`,
-  `PlayerMouse`, `PlayerSpeech`, `PlayerMusic`, `PlayerFx`, `ActivePlayerProfile`)
-  are excluded by #368.
-- HUD rendering and layout are excluded by #368. Loaded HUD data values
-  (`sight_display_type`, `ammo_display_type`, `display_name`) are still
-  consumed by the gameplay HUD snapshot as recorded above.
+- Player profile/display/audio/input options are excluded by #368.
+- Includes `PlayerCore`, `PlayerDisplay`, `PlayerMouse`, `PlayerSpeech`.
+- Includes `PlayerMusic`, `PlayerFx`, `ActivePlayerProfile`.
+- HUD rendering and layout are excluded by #368.
+- Loaded HUD values (`sight_display_type`, `ammo_display_type`) stay consumed.
+- Also `display_name` stays consumed by the gameplay HUD snapshot.

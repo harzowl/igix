@@ -1,55 +1,322 @@
 # Static world assembly
 
-`igix-world` is the Bevy-free CPU scene boundary. It consumes extracted mission records, mounts the mission archives, parses the static formats and produces one deterministic `WorldScene` for the renderer and host.
+- `igix-world` is the Bevy-free CPU scene boundary.
+- It consumes extracted mission records, mounts mission archives and parses the static formats.
+- It produces one deterministic `WorldScene` for the renderer and host.
 
 ## Inputs and mounting
 
-`load_world` runs the mission bootstrap loader and then calls `build_world`; `build_world` also accepts already-extracted `MissionData` for tools and tests. The level package stem comes from the last segment of the confirmed level path, and the common package stem comes from the parent of `common`. Four required archives mount into an `igix-assets::ResourceStore` in first-mount-wins order: level models, level textures, common models and common textures.
-
-The level and common MTP packages are parsed before model lookup and merged first-wins, so level model mappings override shared common entries. Every placed model resolves through the mounted model archive and its ordered MTP texture list; every section texture resolves through the mounted texture archives. Missing archives, mappings, models or textures fail with a structured `WorldError` naming the logical input and pipeline stage.
+- `load_world` runs the mission bootstrap loader and then calls `build_world`.
+- `build_world` also accepts already-extracted `MissionData` for tools and tests.
+- The level package stem comes from the last segment of the confirmed level path.
+- The common package stem comes from the parent of `common`.
+- Four required archives mount into an `igix-assets::ResourceStore` in first-mount-wins order.
+- They are level models, level textures, common models and common textures.
+- The level and common MTP packages are parsed before model lookup and merged first-wins.
+- Level model mappings therefore override shared common entries.
+- Every placed model resolves through the mounted model archive and its ordered MTP texture list.
+- Every section texture resolves through the mounted texture archives.
+- Missing archives, mappings, models or textures fail with a structured `WorldError`.
+- The error names the logical input and pipeline stage.
 
 ## Coordinates, transforms and models
 
-Raw positions use z-up 1/4096 m units. The engine mapping is `(rawX, rawZ, -rawY) / 4096`, and the world origin is anchored at the unique `HumanPlayer` spawn. Every placement translation and vertex position is computed in f64 before rebasing to render-local f32 relative to that origin. The task position remains the world rebasing anchor and the authored Human body origin is preserved without spawn-time ground snapping. The initial camera translation is that authored origin raised by the recovered `2826.24` raw-unit, `0.69` m standing camera target offset, and the feet lie the recovered `0.928` m body-origin height below the origin; yaw is `gamma + pi` and pitch is zero. Gameplay therefore starts at the authored height and resolves falling and ground contact through normal player physics.
+- Raw positions use z-up 1/4096 m units.
+- The engine mapping is `(rawX, rawZ, -rawY) / 4096`.
+- The world origin is anchored at the unique `HumanPlayer` spawn.
+- Every placement translation and vertex position is computed in f64.
+- They rebase to render-local f32 relative to that origin.
+- The task position remains the world rebasing anchor.
+- The authored Human body origin is preserved without spawn-time ground snapping.
+- The initial camera translation is that authored origin raised by the `2826.24` raw-unit offset.
+- That offset is the recovered `0.69` m standing camera target offset.
+- Feet lie the recovered `0.928` m body-origin height below the origin.
+- Yaw is `gamma + pi` and pitch is zero.
+- Gameplay starts at the authored height and resolves falling and ground contact via physics.
+- Model-local vertices convert through the same axis mapping and scale.
+- Normals are axis-mapped, normalized and fall back upward when zero.
+- Format 0 and format 3 rigid models load into shared meshes.
+- Each rigid model has one section per REND material slot.
+- Format-1 skinned models load when a character task binds a skeleton identifier and stand clip.
+- The world reads the matching `common/anims/<NNN>.iff` set.
+- It parses clip durations, cyclic flags, auxiliary rotation blocks and root translation keys.
+- Root translation keys carry Hermite tangents.
+- It parses timestamped event records with local offsets and per-bone rotation keys.
+- The time base is the recovered 4800 units/second.
+- It retains raw base vertices, extra weighted influences and section spans for runtime evaluation.
+- Initial mesh vertices use the resolved stand clip frame.
+- Runtime poses sample quaternion tracks at the current clip time.
+- They use the retail two-stream primary/auxiliary stereo blend.
+- They apply each placement's own skeleton and stand-animation binding.
+- Character models face local `-Z`, so raw gamma zero faces engine `-Z`.
+- Character yaw aligns `-Z` with the authored or gameplay forward direction.
+- Clip root translation keys remain root-motion and event metadata.
+- They do not offset the skinned skeleton, matching the retail pose builder.
+- Each section keeps its local vertex span, rebased triangle indices and primary UV set.
+- It also keeps optional format-3 secondary UVs and lightmap page selector.
+- It keeps white vertex colour, raw REND header bytes and baseline draw-state descriptor.
+- Untextured `0xffff` slots stay unbound.
+- Models expose decoded `MVTX` sixteen-byte magic anchor records as model-local engine positions.
+- The trailing record word is not retained.
+- Shared meshes are referenced by placements in task order.
+- Full three-angle raw Euler orientation converts to quaternions using raw `Rz * Ry * Rx` order.
+- Precomputed render-local bounds accompany them.
 
-Model-local vertices convert through the same axis mapping and scale. Normals are axis-mapped, normalized and fall back upward when zero. Format 0 and format 3 rigid models load into shared meshes with one section per REND material slot. Format-1 skinned models load when a character task binds a skeleton identifier and stand clip: the world reads the matching `common/anims/<NNN>.iff` set, parses complete clip durations, cyclic flags, auxiliary rotation blocks, clip-level root translation keys with Hermite tangents, timestamped event records with local offsets and per-bone rotation keys on the recovered 4800 units/second time base, and retains raw base vertices, extra weighted influences and section spans for runtime evaluation. Initial mesh vertices use the resolved stand clip frame, while runtime poses sample quaternion tracks at the current clip time with the retail two-stream primary/auxiliary stereo blend and apply each placement's own skeleton and stand-animation binding. Character models face local `-Z`, so raw gamma zero faces engine `-Z`; character yaw aligns `-Z` with the authored or gameplay forward direction. Clip root translation keys remain root-motion and event metadata and do not offset the skinned skeleton, matching the retail pose builder. Each section keeps its local vertex span, rebased triangle indices, primary UV set, optional format-3 secondary UV set, optional format-3 lightmap page selector, white vertex colour, raw REND header bytes and baseline draw-state descriptor. Untextured `0xffff` slots stay unbound. Models also expose decoded `MVTX` sixteen-byte magic anchor records as model-local engine positions; the trailing record word is not retained. Shared meshes are referenced by placements in task order with full three-angle raw Euler orientation converted into an engine quaternion using raw `Rz * Ry * Rx` order and precomputed render-local bounds.
+- Extra static task families sit beside primary building, rigid-object and door records.
+- `GunPickup` and `AmmoPickup` place models from authored definitions.
+- The shipped empty-id GunPickup quirk stays unrendered.
+- Empty and placeholder model stems stay unrendered for primary placements.
+- Missing MTP maps fall back through a legacy leading `s` alias.
+- `Fence` uses its gamma axis.
+- `Switch` selects its initial on or off model.
+- `Terminal` and `ExplodeObject` place intact initial models.
+- `SCamera` places holder and camera models.
+- Placeholder `waypoint` names stay unrendered.
+- Static task families place their initial models.
+- `AlarmLight` uses its off-state model.
+- `StationaryGun` uses its holder model.
+- `Cabinet` uses its single vertical angle.
+- Empty or placeholder model stems stay unrendered for these tasks.
+- `GuardGenerator` descendants spawn at runtime, not initially.
+- Their runtime model presentation remains follow-up work.
+- Selectable `Switch`, `Terminal`, `ExplodeObject` resolve variant model stems.
+- Each variant uses its initial lightmap binding or fallback lighting.
+- Normal static placement keeps the initial model.
+- Flow publishes selected model stems through `object_models()`.
+- Renderer shows selected variants as mutually exclusive entities.
 
-Additional static model task families are placed alongside the primary building, rigid-object and door records. `GunPickup` and `AmmoPickup` tasks resolve their authored weapon/ammo definitions to place their pickup models, while the shipped empty-id GunPickup quirk stays unrendered. Empty and placeholder model stems stay unrendered for primary placements too, and when an exact MTP mapping is absent a legacy leading `s` alias falls back to the stripped model stem when mapped. `Fence` tasks use their gamma axis; `Switch` tasks select the initial on or off model; `Terminal` and `ExplodeObject` tasks place their intact initial models; `SCamera` tasks place their holder and camera models; and placeholder `waypoint` model names stay unrendered. `Generator`, `AlarmControl`, `AlarmLight`, `Cabinet`, `Elevator`, `GenericPickup`, `GenericTBA`, `PlaceExplosiveTBA`, `Radio`, `RotatingObject`, `SCameraControl`, `Siren` and `StationaryGun` tasks place their initial static models: `AlarmLight` uses its off-state model, `StationaryGun` uses its holder model, `Cabinet` uses its single vertical angle, and empty or placeholder model stems stay unrendered. Descendants of `GuardGenerator` are templates for runtime generator spawning and are withheld from initial static placements; their runtime model presentation remains follow-up work. Selectable `Switch`, `Terminal` and `ExplodeObject` tasks resolve every distinct authored model stem into `WorldScene::presentation_objects`, copying the initial object lightmap binding onto each variant or baking terrain-lightmap fallback lighting, while the normal static placement still carries the initial model. The flow runtime publishes selected switch, terminal and explode-object model stems from live task flags through `object_models()`, and the renderer renders these variants as mutually exclusive local-space entities switched from that selection.
-
-Newer model-bearing families place their initial static records as well. `HumanSoldier`, `HumanSoldierFemale` and `HumanSoldierRPG` use their `Gamma` angle and skin their format-1 mesh on the task skeleton and stand clip. Each character with a primary slot-zero `Gun` child task resolves the gun's `WEAPON_ID_*` definition, uses its authored full-body stand clip when the skeleton contains it and loads its `gun_model` as an `EnemyWeapon` placement; the weapon attaches to the terminal bone of the loaded skeleton's unskinned auxiliary chain, and follows that animated weapon bone each frame without a hardcoded slot or arbitrary offset. Enemy weapons are excluded from static collision geometry. Each character probes placed-model triangles and terrain for the highest support surface between half a metre above and four metres below its authored position, then rests the skinned model's lowest local point on that support; when the probe finds nothing, the feet stay at the authored height. This keeps tasks authored at floor level and tasks authored near body-origin height both settled on nearby floors. `Car`, `Heli` and `Plane` use their full orientation triple and model stem; `AIStationaryGunHolder` uses its holder model; and missing MTP mappings for these newer families are skipped rather than failing world assembly. `Train` tasks resolve their `RailroadQTaskID` to a `SplineObj` railroad, sample the Hermite waypoint polyline with automatic-orientation frames, walk signed coupler distances from `MVTX` anchors through the lead and child cars, and place each car on its coupler chord with pivot, flip-direction and lateral/vertical metre displacements. `wire` tasks deform their source model between the scripted endpoints, while `SplineObjWaypoint` children linked to each `SplineObj` produce static spline segment meshes along Hermite curves with waypoint-derived frames. Generated wire and spline meshes keep the source material sections, texture indices and UVs, are baked into render-local space with identity placement transforms, and are sorted with all other placements by raw task index. Placements without a resolved `.olm` binding retain per-vertex terrain-lightmap fallback colours in the scene data: every vertex is sampled in world space and stored per placement across model sections as display-space vertex colours, so shared meshes and adjacent segment placements stay continuous without mutating shared model vertices. Points outside terrain lightmap coverage fall back to category-one ambient plus half directional front colour, while the renderer uses directional vertex lighting for lit model sections rather than multiplying these fallback colours. All placed static model families participate in the same task-tree `.olm` ref layout and baked fallback lighting as the original placement families.
-
-`SceneDynamics` records runtime behavior alongside the static scene without mutating shared placement data. Character bindings resolve each placement's skeleton set and stand clip; when the authored stand clip is absent they prefer the animated stationary idle clip, then default clip 2 and moving fallbacks. Each character adds a deterministic phase offset and evaluates full multi-key rotation tracks into per-section vertex positions while retaining clip-level root translation keys as motion and event metadata; runtime overrides can supply gameplay translation, facing and a skeleton-validated animation clip. Characters carried by vehicle or train placements keep their authored task position instead of terrain grounding and follow the carrier's delta rotation. Interval sampling also collects due clip events, converts local offsets to render-local world positions and exposes them as placement event descriptors for renderer and gameplay consumers. Character tasks with descendant walk or run patrol commands and a `HumanAI` child that references a loaded `AIGraph` move through cyclic legs built from the authored graph-node positions, using the loaded player locomotion walk or run root-motion speed per authored command leg rather than fixed fallback speeds; characters without a resolved graph route stay stationary and turn toward the viewer within twelve metres, while patrolling characters face their current leg direction. Rotating objects integrate angular velocity and acceleration around raw model axes, and stationary/AI gun holders clamp yaw tracking toward the viewer to their authored sideways limit. Vehicle and train motion is owned by the Bevy-free `VehicleRuntime` advancing at a fixed 30 Hz step on the same continuous clock phase as mission flow, applying every queued AnimTask tick dispatch in order and interpolating rendered poses between fixed ticks: vehicles consume loaded physics definitions, wheel probes and stage collision, exact AnimTask control channels gated by ancestor `ConditionalContainer` state, CarAI route queues gated by their container ancestry, damage/explosion state and model-part followers, while train consists keep their sampled `SplineObj` rail, coupler steps, geometries and displacements and integrate the lead's original thrust and per-tick thrust step along the rail. `SceneDynamics` sampling never integrates vehicle or train motion; runtime-sampled poses are authoritative in the renderer.
-
-MEF `ATTA` attachment records expand static sub-models after primary, static and generated placements. Each record's local raw position and rotation basis are converted to model-local engine coordinates and composed onto the parent placement transform; the global magic-object config resolves the part name to its child model and task type. Visible types are rendered recursively with a depth cap and model-path cycle guard, including ladders, glass, drawers, wheels, rotors, mounted guns and other initial-pose parts; death-zone, hit-zone and security-camera lens view-cone helpers stay hidden, and missing optional attachment mappings or archives are skipped. Every attachment keeps its owning raw task index, model-instance index and `ATTA` record-index path for deterministic placement identity and `.olm` binding.
-
-Object lightmaps load from the level `lightmaps/lightmaps.res` archive when present. Nested `Task_New` calls are recovered as a task tree from trailing unit arguments; each `LightmapInfo` task owns its parent tree, whose ref sequence walks every placed model instance of the owner and model-bearing script descendants in task pre-order, emitting each model's LOD chain, model-bearing `TASKTYPE_AISTATIONARYGUN` magic parameter children, and recursively expanding its magic `ATTA` attachments (non-portal then portal attachments, including both holder and camera models for `SCamera` tasks). Models without LTMP pages contribute no ref slot, and predicted slots align to archive `<logical_id>_<ref>.olm` entries in sorted ref-suffix order by matching each model LOD's LTMP page dimensions against the archive page sizes; an ordered longest-common-subsequence pass skips omitted tasks and unrelated extra archive refs, then identical displaced dimension runs are paired so reordered model chains keep their pages while unmatched placements use the terrain fallback. Magic, 60-byte header, fixed 44-byte page records and BGRA page pixels are decoded, and LOD-0 bindings store page texture indices for format-3 sections. Bindings key placements by owning raw task index, model-instance index and attachment record-index path, so multi-model tasks and parent buildings with their interior or attached sub-models each sample their own page instead of sharing the first ref. Pages upload as clamp-sampled display-space textures and section page selectors choose the matching page; missing archives leave only genuinely unbound placements on the terrain-lightmap fallback.
-
-Model LOD settings load from the mission `LODSettings` task and global `lod.qvm` into `WorldScene::presentation.lod`. Non-finite or invalid scale/radius inputs and empty model names fail world assembly, authored thresholds are monotonic-clamped and duplicate model entries keep the last script write, and global `LODSettings` values apply the recovered `* 0.02` relative scale conversion while `ModelLODSettings` distances stay in metres. Every placed model resolves its trailing-character LOD chain in the loaded model/archive packages, recording triangle-count complexity per level; skinned chains reuse the base character rig and keep per-level skin bindings, and generated deformed spline segments keep their own deformed level meshes. The recovered explicit distance selection (thresholds, cutoff and object-radius subtraction) or implicit complexity-ratio selection (category scale height, cutoff scale, radius influence and ideal radius) then selects a level or culls the model; the renderer spawns per-level batches for static, generated spline and skinned character placements and updates visibility from the live camera, with per-level character skinning poses published each frame.
-
-The retail pointer sprite is decoded from `menusystem/menusystem.res` (falling back to `menusystem/ingamemenu.res`) into `WorldScene::cursor`; synthetic data roots without menu archives keep it empty so the host falls back to the window system cursor.
+- Newer model-bearing families place their initial static records as well.
+- `HumanSoldier`, `HumanSoldierFemale` and `HumanSoldierRPG` use their `Gamma` angle.
+- They skin their format-1 mesh on the task skeleton and stand clip.
+- Each character with a primary slot-zero `Gun` child resolves the gun's `WEAPON_ID_*` definition.
+- It uses its authored full-body stand clip when the skeleton contains it.
+- It loads its `gun_model` as an `EnemyWeapon` placement.
+- The weapon attaches to the terminal bone of the loaded skeleton's unskinned auxiliary chain.
+- It follows that animated weapon bone each frame without a hardcoded slot or arbitrary offset.
+- Enemy weapons are excluded from static collision geometry.
+- Each character probes placed-model triangles and terrain for the highest support surface.
+- The probe spans half a metre above to four metres below its authored position.
+- It rests the skinned model's lowest local point on that support.
+- When the probe finds nothing, the feet stay at the authored height.
+- This settles floor-level tasks and near body-origin tasks both on nearby floors.
+- `Car`, `Heli` and `Plane` use their full orientation triple and model stem.
+- `AIStationaryGunHolder` uses its holder model.
+- Missing MTP mappings for these newer families are skipped rather than failing assembly.
+- `Train` tasks resolve their `RailroadQTaskID` to a `SplineObj` railroad.
+- They sample the Hermite waypoint polyline with automatic-orientation frames.
+- They walk signed coupler distances from `MVTX` anchors through the lead and child cars.
+- Each car places on its coupler chord with pivot, flip-direction and lateral/vertical shifts.
+- `wire` tasks deform their source model between the scripted endpoints.
+- `SplineObjWaypoint` children linked to each `SplineObj` produce static spline segment meshes.
+- These follow Hermite curves with waypoint-derived frames.
+- Generated wire and spline meshes keep source material sections, texture indices and UVs.
+- They bake into render-local space with identity placement transforms.
+- They are sorted with all other placements by raw task index.
+- Placements without a resolved `.olm` binding retain per-vertex terrain-lightmap fallback colours.
+- Every vertex is sampled in world space and stored per placement across model sections.
+- They are stored as display-space vertex colours.
+- Shared meshes and adjacent segment placements stay continuous without mutating shared vertices.
+- Points outside terrain lightmap coverage fall back to category-one ambient plus half front colour.
+- The renderer uses directional vertex lighting for lit model sections instead.
+- All placed static families join the same task-tree `.olm` ref layout and baked fallback lighting.
+- `SceneDynamics` records runtime behavior alongside the static scene without mutating shared data.
+- Character bindings resolve each placement's skeleton set and stand clip.
+- When the authored stand clip is absent they prefer the animated stationary idle clip.
+- Then they fall back to default clip 2 and moving fallbacks.
+- Each character adds a deterministic phase offset.
+- It evaluates full multi-key rotation tracks into per-section vertex positions.
+- Clip-level root translation keys stay as motion and event metadata.
+- Runtime overrides can supply gameplay translation, facing and a skeleton-validated clip.
+- Characters carried by vehicles or trains keep their authored task position.
+- They skip terrain grounding and follow the carrier's delta rotation.
+- Interval sampling collects due clip events and converts local offsets to render-local positions.
+- It exposes them as placement event descriptors for renderer and gameplay consumers.
+- Character tasks with descendant walk or run patrol commands and a loaded `AIGraph` walk legs.
+- Legs are built from authored graph-node positions and are cyclic.
+- They use the loaded player locomotion walk or run root-motion speed per authored command leg.
+- They do not use fixed fallback speeds.
+- Characters without a resolved graph route stay stationary and turn toward the viewer within 12 m.
+- Patrolling characters face their current leg direction.
+- Rotating objects integrate angular velocity and acceleration around raw model axes.
+- Stationary/AI gun holders clamp viewer yaw tracking to their authored sideways limit.
+- Vehicle and train motion is owned by the Bevy-free `VehicleRuntime`.
+- It advances at a fixed 30 Hz step on the same continuous clock phase as mission flow.
+- It applies every queued AnimTask tick dispatch in order.
+- It interpolates rendered poses between fixed ticks.
+- Vehicles consume loaded physics definitions, wheel probes and stage collision.
+- They use exact AnimTask control channels gated by ancestor `ConditionalContainer` state.
+- CarAI route queues are gated by their container ancestry.
+- They track damage/explosion state and model-part followers.
+- Train consists keep their sampled `SplineObj` rail, coupler steps, geometries and displacements.
+- They integrate the lead's original thrust and per-tick thrust step along the rail.
+- `SceneDynamics` sampling never integrates vehicle or train motion.
+- Runtime-sampled poses are authoritative in the renderer.
+- MEF `ATTA` records expand static sub-models after primary, static and generated placements.
+- Each record's local raw position and rotation basis convert to model-local engine coordinates.
+- They compose onto the parent placement transform.
+- The global magic-object config resolves the part name to its child model and task type.
+- Visible types render recursively with a depth cap and model-path cycle guard.
+- They include ladders, glass, drawers, wheels, rotors, mounted guns and other initial-pose parts.
+- Death-zone, hit-zone and security-camera lens view-cone helpers stay hidden.
+- Missing optional attachment mappings or archives are skipped.
+- Every attachment keeps its raw task index, model-instance index and `ATTA` record-index path.
+- This gives deterministic placement identity and `.olm` binding.
+- Object lightmaps load from the level `lightmaps/lightmaps.res` archive when present.
+- Nested `Task_New` calls are recovered as a task tree from trailing unit arguments.
+- Each `LightmapInfo` task owns its parent tree.
+- The tree's ref sequence walks owner and script model instances in task pre-order.
+- It emits each model's LOD chain and model-bearing `TASKTYPE_AISTATIONARYGUN` magic children.
+- It recursively expands magic `ATTA` attachments, non-portal then portal.
+- That includes both holder and camera models for `SCamera` tasks.
+- Models without LTMP pages contribute no ref slot.
+- Predicted slots align to archive `<logical_id>_<ref>.olm` entries in sorted ref-suffix order.
+- Alignment matches each model LOD's LTMP page dimensions against archive page sizes.
+- A longest-common-subsequence pass skips omitted tasks and unrelated extra archive refs.
+- Identical displaced dimension runs are paired so reordered model chains keep their pages.
+- Unmatched placements use the terrain fallback.
+- Magic, 60-byte header, fixed 44-byte page records and BGRA page pixels are decoded.
+- LOD-0 bindings store page texture indices for format-3 sections.
+- Bindings key placements by raw task index, model-instance index and attachment record-index path.
+- Multi-model tasks and parent buildings with interior or attached sub-models sample their own page.
+- They do not share the first ref.
+- Pages upload as clamp-sampled display-space textures and section selectors choose matching pages.
+- Missing archives leave only genuinely unbound placements on the terrain-lightmap fallback.
+- Model LOD settings load from the mission `LODSettings` task and global `lod.qvm`.
+- They load into `WorldScene::presentation.lod`.
+- Non-finite or invalid scale/radius inputs and empty model names fail world assembly.
+- Authored thresholds are monotonic-clamped and duplicate model entries keep the last script write.
+- Global `LODSettings` values apply the recovered `* 0.02` relative scale conversion.
+- `ModelLODSettings` distances stay in metres.
+- Every placed model resolves its trailing-character LOD chain in the loaded model/archive packages.
+- It records triangle-count complexity per level.
+- Skinned chains reuse the base character rig and keep per-level skin bindings.
+- Generated deformed spline segments keep their own deformed level meshes.
+- Explicit distance selection uses thresholds, cutoff and object-radius subtraction.
+- Implicit complexity-ratio selection uses category scale height, cutoff scale, radius influence.
+- The selection chooses a level or culls the model.
+- The renderer spawns per-level batches for static, generated spline and skinned characters.
+- It updates visibility from the live camera and publishes per-level skinning poses each frame.
+- The retail pointer sprite decodes from `menusystem/menusystem.res` or `ingamemenu.res`.
+- It lands in `WorldScene::cursor`.
+- Synthetic data roots without menu archives keep it empty so the host uses the window cursor.
 
 ## Terrain
 
-The `.ctr` control table is composed of shared control records: children reference reusable cells, so one record can occupy several spatial locations. A breadth-first pass from cell 1 records each shared record once with its first parent state, producing 11,022 table entries including the null slot and 2,160 leaf records on level1. Each table entry stores raw and render-local centres, half-extent, bounds, active mask and geometry block index. Level14 ships a legacy 44-byte control-cell stride whose geometry offsets do not address usable `.cmd` blocks; world assembly detects that unsupported layout and loads the level with an empty terrain scene instead of failing the level.
-
-Terrain rendering and surrounding terrain share one camera-distance LOD cut walked from control cell 1 over active child slots with the recovered orientation permutation and rotation composition. There is no placement-bound core cut or separate outer border cutoff: every active branch is evaluated from the camera's rounded raw position, and each child stops at its own spatial centre when the recovered integer Chebyshev distance metric reaches the scene grid size (`163` for the retail default quality profile) or depth reaches level 16, matching the Chebyshev camera separation used by the morph weights. Terminal geometry is emitted only at control-tree depths greater than six, matching the visibility cubes; shallower stops are dropped instead of drawing coarse terrain, while deeper stopped cells still keep the cut disjoint across the mission and surrounding map. A visit cap of 32,768 bounds traversal. Extracted `DiscardTerrain` tasks snap to centered terrain cells at their recorded level and stay in `TerrainScene::discards`; the cut prunes terminal cells fully contained in a discard square but leaves partially overlapping cells at their active LOD level (unlike retail, it does not force descent around partial discard cubes), and it evaluates a full panoramic cut around the camera without retail frustum, water-floor or FOV-derived view-distance culling.
-
-Every emitted cell decodes its `.cmd` block into raw vertices using the cell orientation, centre and level scale. Source triangle winding is preserved for proper rotations and reversed only when the cell orientation is a reflection, keeping steep and vertical source faces front-facing without assuming every triangle points upward. The `TerrainSource` retains the control bytes, geometry blocks, bitmap and height grids, material setup, lightmaps and discards; the initial spawn-camera cut is stored in `TerrainScene::mesh_groups` and the renderer rebuilds the same source when the camera-driven cut cell set changes. Mesh groups store camera-independent detail and coarse endpoints, weight-origin positions, raw morph units and mask formula modes so the terrain vertex shader evaluates the recovered morph weight `(max(|origin-camera|) * 0.375 / 2^(25-level) - round((grid+64)*0.375)) * (2.6667 / (grid-64))` clamped to `0..=1` per frame, using the full raw-space Chebyshev camera separation (X, Y and Z). Group-B vertices inherit their reference weight and blend toward the group-A corner named by their packed reference, keeping authored boundary targets intact so the coarse collapse retains a valid cell triangulation, and record a parent material when the reference material differs. Level-14+ cells sample a covering `HeightMap` placement bilinearly from the signed bordered grid, displace group-B vertices and levels above 14 directly, and fade level-14 group-A displacement by `1 - weight`. Normals accumulate from face cross products over the detail endpoints and map into engine space. The `.bit` bitmap grid and `TextureModifier` tasks select per-vertex materials: tasks snap to centered power-of-two grids and read the single bitmap cell containing each vertex (floored grid coordinates), testing modifiers in reverse registration order with material 0 as the fallback.
-
-Validated terrain material tables keep all 32 seven-field level records and 8x8 row-major tile maps; atlas texture indices are range-checked for tile maps reachable from material 0 or a `TextureModifier`, so stale unreferenced material tables do not reject a level. For each material group, projection B evaluates the second scale/tile-set pair and projection A evaluates the first pair, chooses XY/YX/XZ planes from the packed vertex selector bits, stores the layer UV at the detail endpoint and recomputes that projection UV per frame from the live morphed vertex offset. Cell material groups are sorted by material index and emit both projection layers; per-vertex projection-B and projection-A grayscale masks follow the recovered weight/squared-weight parent-material crossfade formula, so moving the camera smoothly crossfades both geometry shape and texture projection as morph weights change. The first material group's projection-B layer is opaque and every remaining material/layer group is additive. Every cell also carries a lightmap UV when a snapped `TerrainLightMap` placement covers the cell, applied once per cell through its first material group; `.lmp` chunks become display-space textures through the 256-entry terrain palette. When a level omits optional `terrain.hmp`, heightmap placements stay empty unless a `HeightMap` task requires a slot, in which case world assembly fails closed naming `terrain/terrain.hmp`.
-
-Terrain pass descriptors make base, additive and lightmap states explicit: opaque base writes depth, additive and multiplicative lightmap passes disable depth writes, and all three cull back faces using the preserved source winding so terrain undersides do not render.
+- The `.ctr` control table composes shared control records.
+- Children reference reusable cells, so one record can occupy several spatial locations.
+- A breadth-first pass from cell 1 records each shared record once with its first parent state.
+- On level1 this produces 11,022 table entries including null and 2,160 leaf records.
+- Each entry stores raw and render-local centres, half-extent, bounds, active mask and block index.
+- Level14 ships a legacy 44-byte control-cell stride whose offsets miss usable `.cmd` blocks.
+- World assembly detects that unsupported layout and loads the level with an empty terrain scene.
+- It does not fail the level.
+- Terrain rendering and surrounding terrain share one camera-distance LOD cut from control cell 1.
+- The cut walks active child slots with recovered orientation permutation and rotation composition.
+- There is no placement-bound core cut or separate outer border cutoff.
+- Every active branch is evaluated from the camera's rounded raw position.
+- Each child stops at its own spatial centre at the recovered integer Chebyshev distance metric.
+- The metric reaches the scene grid size (`163` for the retail default quality profile) or depth 16.
+- This matches the Chebyshev camera separation used by morph weights.
+- Terminal geometry is emitted only at control-tree depths above six, matching visibility cubes.
+- Shallower stops are dropped instead of drawing coarse terrain.
+- Deeper stopped cells still keep the cut disjoint across the mission and surrounding map.
+- A visit cap of 32,768 bounds traversal.
+- Extracted `DiscardTerrain` tasks snap to centered terrain cells at their recorded level.
+- They stay in `TerrainScene::discards`.
+- The cut prunes terminal cells fully contained in a discard square.
+- It leaves partially overlapping cells at their active LOD level.
+- Unlike retail it does not force descent around partial discard cubes.
+- It evaluates a panoramic cut without retail frustum, water-floor or FOV-derived culling.
+- Each emitted cell decodes its `.cmd` block into raw vertices from orientation, centre and scale.
+- Source triangle winding is preserved for proper rotations.
+- It is reversed only when the cell orientation is a reflection.
+- Steep and vertical source faces stay front-facing without assuming every triangle points upward.
+- `TerrainSource` retains control bytes, geometry blocks, grids, materials, lightmaps and discards.
+- The initial spawn-camera cut is stored in `TerrainScene::mesh_groups`.
+- The renderer rebuilds the same source when the camera-driven cut cell set changes.
+- Mesh groups store camera-independent detail and coarse endpoints.
+- They store weight-origin positions, raw morph units and mask formula modes.
+- The terrain vertex shader evaluates the recovered morph weight formula per frame.
+- Weight factor one is `max(|origin-camera|) * 0.375 / 2^(25-level)`.
+- It subtracts `round((grid+64)*0.375)` and scales by `2.6667 / (grid-64)`, clamped `0..=1`.
+- It uses the full raw-space Chebyshev camera separation (X, Y and Z).
+- Group-B vertices inherit their reference weight and blend toward the referenced group-A corner.
+- This keeps authored boundary targets intact so the coarse collapse keeps valid cell triangulation.
+- A parent material is recorded when the reference material differs.
+- Level-14+ cells sample a covering `HeightMap` placement bilinearly from the signed bordered grid.
+- They displace group-B vertices and levels above 14 directly.
+- They fade level-14 group-A displacement by `1 - weight`.
+- Normals accumulate from face cross products over the detail endpoints and map into engine space.
+- The `.bit` bitmap grid and `TextureModifier` tasks select per-vertex materials.
+- Tasks snap to centered power-of-two grids and read the single bitmap cell containing each vertex.
+- Grid coordinates are floored.
+- Modifiers are tested in reverse registration order with material 0 as fallback.
+- Validated terrain tables keep all 32 seven-field records and 8x8 row-major tile maps.
+- Atlas indices are range-checked for tile maps reachable from material 0 or a `TextureModifier`.
+- Stale unreferenced material tables therefore do not reject a level.
+- For each material group, projection B evaluates the second scale/tile-set pair.
+- Projection A evaluates the first pair and chooses XY/YX/XZ from packed vertex selector bits.
+- It stores layer UV at the detail endpoint and recomputes it per frame from the morphed offset.
+- Cell material groups are sorted by material index and emit both projection layers.
+- Per-vertex projection-B/A grayscale masks follow the parent-material crossfade formula.
+- The formula uses weight/squared-weight so camera motion crossfades shape and texture projection.
+- The first material group's projection-B layer is opaque.
+- Every remaining material/layer group is additive.
+- Every cell carries a lightmap UV when a snapped `TerrainLightMap` placement covers the cell.
+- It is applied once per cell through its first material group.
+- `.lmp` chunks become display-space textures through the 256-entry terrain palette.
+- When a level omits optional `terrain.hmp`, heightmap placements stay empty.
+- A `HeightMap` task requiring a slot instead fails closed naming `terrain/terrain.hmp`.
+- Terrain pass descriptors make base, additive and lightmap states explicit.
+- Opaque base writes depth; additive and multiplicative lightmap passes disable depth writes.
+- All three cull back faces using preserved source winding so terrain undersides do not render.
 
 ## Sky and lighting
 
-`FlatSky` supplies the clear colour, fog amount, projected plane parameters, dome angle in radians and five colour stops. `SkyDome Snap Colours` copies opposite middle/bottom stops when set, and the scene stores the six-stop dome gradient as well as decoded cloud-layer textures. `FlatSkyLayer` tasks keep texture path, resolved texture index, scale, scroll speeds, opacity and tint in task order.
-
-Static world lighting uses the recovered lighting time `0.0` for both global and directional lights: exact, single-sided or bracketing keyframes are selected and colours plus directional axis-angle orientation are interpolated between the bracketing pair. Five terrain/object categories carry ambient, fog colour and `fog_density * 0.0005`. The `GlobalLight` base fields, keyframe sky/water colours, directional task flags and a normalized engine-space direction derived from the keyframe angles are retained; the light direction points toward the light source and uses the left-handed raw Z gamma sign that keeps vertex lighting aligned with baked lightmap-facing sides. The terrain palette ramps from terrain ambient plus directional front colour. Authored `EditRigidObj` and `SplineObj` dirlight ambient/angular effect colours reach placement shading and scale per-object ambient and directional lighting in renderer batches.
+- `FlatSky` supplies clear colour, fog amount, projected plane params, dome angle and five stops.
+- `SkyDome Snap Colours` copies opposite middle/bottom stops when set.
+- The scene stores the six-stop dome gradient and decoded cloud-layer textures.
+- `FlatSkyLayer` tasks keep texture path, index, scale, scroll speeds, opacity and tint in order.
+- They keep these fields in task order.
+- Static world lighting uses recovered lighting time `0.0` for global and directional lights.
+- Exact, single-sided or bracketing keyframes are selected.
+- Colours and directional axis-angle orientation interpolate between the bracketing pair.
+- Five terrain/object categories carry ambient, fog colour and `fog_density * 0.0005`.
+- `GlobalLight` base fields, keyframe sky/water colours and directional task flags are retained.
+- A normalized engine-space direction derives from keyframe angles.
+- The light direction points toward the light source.
+- It uses the left-handed raw Z gamma sign keeping vertex lighting aligned with lightmap sides.
+- The terrain palette ramps from terrain ambient plus directional front colour.
+- Authored `EditRigidObj` and `SplineObj` dirlight ambient/angular effect colours reach shading.
+- They scale per-object ambient and directional lighting in renderer batches.
 
 ## Provisional behavior and failure policy
 
-`WorldScene::provisional_markers` records the assumptions that wait for maintainer playtesting: spawn anchoring and authored spawn height, Euler signs, modifier edge rounding, projection-layer mask details, object lightmap ref layout and page selection, model draw states, directional/terrain lighting formulas, support probing and the sampled rail/coupler placement model. Deferred items are skinned character and deformed spline higher-LOD switching, waypoint marker rendering, mission-clock animated lighting, fixed-function dither and gamma emulation.
-
-Malformed typed records, missing required spawn/sky context, invalid terrain table references, out-of-range modifier grids, mismatched lightmap dimensions, malformed animation sets, and format-1 models without a character skeleton binding fail closed with `WorldError` categories, logical input names, optional offsets and a `BoundaryDiagnostic` conversion. The scene builder returns no partial world.
-
-Model collision chunks decode into up to two model-local collision parts with converted vertices, triangles, collision material records and their recovered `CMSH` level identity: level zero is the default world trace set and level one is the human-movement/ground-support hull. Host collision assembly transforms solid (non-portal) placement triangles into render-local gameplay triangles split into separate default-world and player collision layers, skips character placements from static collision geometry (living humans are supplied dynamically to the player separation pass), and resolves a face whose collision material names no global material (`0xFFFF`) to the recovered default `Ground` game-material row (`1`). It attaches an owned terrain collider that descends the control tree spatially to depth 16, decodes terminal cell geometry with heightmap displacement, prunes cells contained in discard holes and intersects query segments on demand. Collision queries use those triangle meshes rather than coarse placement bounding boxes; player movement and ground support query the level-one/terrain layer while default world traces, cameras, shots and the short ground-material probe query level zero, so static model footsteps and impacts use the authored detailed surface material row beneath the movement hull and terrain keeps its loaded material row.
+- `WorldScene::provisional_markers` records assumptions awaiting maintainer playtesting.
+- Markers: spawn anchoring and authored spawn height, Euler signs, modifier edge rounding.
+- Markers: projection mask details, lightmap ref layout/page selection, model draw states.
+- Markers: lighting formulas, support probing and sampled rail/coupler placement model.
+- Deferred: skinned character and deformed spline higher-LOD switching, waypoint marker rendering.
+- Deferred: mission-clock animated lighting, fixed-function dither and gamma emulation.
+- Malformed records, missing spawn/sky context and invalid terrain table references fail closed.
+- Bad modifier grids, mismatched lightmap dimensions and malformed animation sets also fail.
+- Format-1 models without a character skeleton binding fail closed too.
+- Errors carry `WorldError` categories, logical input names, optional offsets and diagnostics.
+- They also carry a `BoundaryDiagnostic` conversion.
+- The scene builder returns no partial world.
+- Model collision chunks decode into up to two model-local collision parts.
+- They carry vertices, triangles, collision material records and recovered `CMSH` level identity.
+- Level zero is the default world trace set and level one is the human-movement/support hull.
+- Host collision assembly transforms solid placement triangles into render-local gameplay triangles.
+- They split into separate default-world and player collision layers.
+- Character placements are skipped from static collision geometry.
+- Living humans are supplied dynamically to the player separation pass.
+- A face whose collision material names no global material (`0xFFFF`) resolves to `Ground` row `1`.
+- An owned terrain collider descends the control tree spatially to depth 16.
+- It decodes terminal cell geometry with heightmap displacement and prunes discard-hole cells.
+- It intersects query segments on demand.
+- Collision queries use those triangle meshes rather than coarse placement bounding boxes.
+- Player movement and ground support query the level-one/terrain layer.
+- Default world traces, cameras, shots and short ground-material probes query level zero.
+- Static model footsteps and impacts use the detailed surface material beneath the movement hull.
+- Terrain keeps its loaded material row.

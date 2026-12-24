@@ -1,51 +1,257 @@
 # Viewer host and launch
 
-`igix-host` owns the Bevy window, schedules, free-fly camera, pointer capture, debug HUD and clean exit path. `apps/igix-app` orchestrates settings, data validation, mission loading, world assembly and render planning before it asks the host to open a window. Bevy stays confined to `igix-render` and `igix-host`; the app depends only on the `igix` facade.
+- `igix-host` owns the window, schedules, free-fly camera, pointer capture, debug HUD and exit.
+- `apps/igix-app` orchestrates settings, validation, mission/world load and render planning.
+- It does this before asking the host to open a window.
+- Bevy stays confined to `igix-render` and `igix-host`.
+- The app depends only on the `igix` facade.
 
 ## Launch order and exit contract
 
-`ViewerSession::prepare` validates settings values and the mission path and builds the camera, HUD and window configuration without creating a Bevy app. The app calls it only after settings loading, data-root validation, mission bootstrap, static world assembly and `RenderSceneData::from_world` have all succeeded. `ViewerSession::launch` then builds the Bevy app with `DefaultPlugins`, `PipelinedRenderingPlugin`, `StaticRenderPlugin` and the host plugin, so the window opens already pointed at the loaded scene. Pipelined rendering runs the render schedule on its own thread so it overlaps with the next main update while the single-threaded task pool avoids starting extra worker threads.
-
-Exit codes follow one contract:
-
+- `ViewerSession::prepare` validates settings values and the mission path.
+- It builds the camera, HUD and window configuration without creating a Bevy app.
+- The app calls it only after settings loading, data-root validation and mission bootstrap.
+- It also follows static world assembly and `RenderSceneData::from_world` success.
+- `ViewerSession::launch` builds the app with `DefaultPlugins`, `PipelinedRenderingPlugin`.
+- The plugins are `StaticRenderPlugin` and the host plugin; the window opens at the loaded scene.
+- Pipelined rendering runs the render schedule on its own thread, overlapping the next main update.
+- The single-threaded task pool avoids starting extra worker threads.
+- Exit codes follow one contract:
 - `0` for a successful viewer run, `--help` and `--version`.
 - `2` for CLI, configuration-file, settings-value and mission-path errors.
 - `1` for data-root, mission, format, scene, render or runtime failures.
-
-Fatal pre-window failures print a single structured diagnostic to stderr in the shared `stage: input: reason` vocabulary and never reach the window stage. `DataRoot::open` validates a readable data root and `missions/` directory without requiring, opening or fingerprinting `IGI.exe`. The configuration surface is generated in [configuration.md](../configuration.md); the host consumes those fields rather than defining a second settings list.
+- Fatal pre-window failures print one structured diagnostic to stderr.
+- It uses the shared `stage: input: reason` vocabulary and never reaches the window stage.
+- `DataRoot::open` validates a readable data root and `missions/` directory.
+- It does not require, open or fingerprint `IGI.exe`.
+- The configuration surface is generated in [configuration.md](../configuration.md).
+- The host consumes those fields rather than defining a second settings list.
 
 ## Window, camera and frame loop
 
-The host opens one resizable window titled `IGIX - <mission>`. Default size, VSync and initial HUD visibility come from the settings schema. VSync enabled maps to Bevy's `AutoVsync` present mode; disabled maps to `AutoNoVsync`. Closing the window quits cleanly.
-
-The camera starts at the render-local `HumanPlayer` spawn pose with the extracted yaw and pitch. It uses the renderer baseline vertical FOV through `baseline_projection`, so resizing updates aspect-driven widescreen framing without stretching. Movement applies the real frame delta from Bevy's `Time`; the camera's transform is updated before transform propagation and renderer tracking read it in `PostUpdate`. The clear colour comes from the mission sky through `RenderSceneData`.
+- The host opens one resizable window titled `IGIX - <mission>`.
+- Default size, VSync and initial HUD visibility come from the settings schema.
+- VSync enabled maps to Bevy's `AutoVsync` present mode; disabled maps to `AutoNoVsync`.
+- Closing the window quits cleanly.
+- The camera starts at the render-local `HumanPlayer` spawn pose with extracted yaw and pitch.
+- It uses the renderer baseline vertical FOV through `baseline_projection`.
+- Resizing therefore updates aspect-driven widescreen framing without stretching.
+- Movement applies the real frame delta from Bevy's `Time`.
+- The camera transform updates before propagation; renderer tracking reads it in `PostUpdate`.
+- The clear colour comes from the mission sky through `RenderSceneData`.
 
 ## Controls and capture
 
-Gameplay, free-fly, weapon-category, alternate-fire, Peek and optics actions bind from the generated `[inputs]`, `[inputs.weapon_categories]` and `[actions]` settings, which define IGIX defaults and accept either a comma-separated string or a TOML list of key or mouse tokens. Setting an action to `"profile"` inherits that action from the loaded `GOInRemap` entries, while `"none"` or an empty list unbinds it. One key or mouse token can bind only one action; an unsupported token, loaded profile remap or binding conflict fails before window launch. The generated settings reference lists the default bindings; key, mouse and wheel tokens use names such as `W`, `LeftCtrl`, `LeftAlt`, `Space`, `F3`, `Numpad0`, `MouseLeft`, `MouseRight`, `WheelUp` and `WheelDown`. `Shift` boost, mouse-wheel speed scaling, pointer capture, `F2`, `F3`, `Esc`, `Q` and `Enter` remain viewer-owned controls because the configuration scripts define no actions for them. Mouse motion adjusts yaw and pitch with the settings sensitivity and optional inversion; `Shift` applies the boost multiplier to horizontal movement speed; the mouse wheel scales the base speed multiplicatively within the configured minimum and maximum. `F3` toggles the debug HUD. Peek and optic zoom actions are sampled as held inputs; one-shot fire, alternate-fire, weapon-selection, reload, jump, binocular and mouse-wheel zoom inputs latch until the next fixed 30 Hz combat tick so a quick tap or scroll is not dropped between ticks. Alternate fire is sampled once per press, toggling MP5SD aim or Dragunov scope mode there and triggering one M16A2 M203 secondary shot per press.
-
-Settings precedence is dedicated command-line option, `--set`, environment variable, edited `igix.toml`, active profile seed and built-in default. An untouched auto-generated default config file counts as compiled defaults rather than an explicit override. Input bindings use the configured value unless the action explicitly selects `"profile"`. Profile display size and gamma seed the window and camera color grading, while explicit viewer settings remain authoritative. Profile audio enables and volumes seed the session's initial flow music/SFX state before mission scripts run; speech values remain available in the active profile and settings until speech playback is implemented.
-
-`Esc` opens the in-mission pause menu while captured gameplay is active: pointer capture is released, the cursor becomes visible, and the simulation is paused without losing state. Each gameplay frame the host applies live switch, terminal and explode-object model selections to the renderer's presentation variant entities, syncs each authored soldier's gameplay position, heading, weapon stand/moving/firing clip state and scripted fallback clip to dynamic character selection components by raw soldier task index, rebuilds transient combat effect entities from the session's effect descriptors, and applies authored config-scaled AI gunfire/grenade blast damage to the player health HUD after advancing the session. Combat effect presentation uses unlit blended materials for smoke, explosion, tracer and decal descriptors; tracers project recovered near-clipped one-pixel screen-space lines with ammo-gradient fractions and depth-attenuated alpha, and decals use authored material textures. Cutscene presentation draws letterbox bars, QVM mode/colour/noise-driven line/band/handicam filters through a UI material shader ordered beneath all other UI overlays, so the band pass multiplies the scene while its grey reference CAMERA N label, handheld brackets/timecode, localized subtitles, notifications, binocular mask and letterbox remain unfiltered; band passes draw multiplicative 5% alternating band blocks with 2-pixel gradient rows and a CAMERA N label cycled by authored BAND_UPDATE keyframes, line/handicam passes alpha-blend 4-pixel scanlines and the exact three-word PRNG line streak table driven by authored Noise, and the cutscene effect overlay labels/timecode decode retail `computer/font1.fnt` bitmap glyphs with baked outlines, preserving the reference 117x20 font box, exact retail advances and 100/128 grey primitive colour anchored at the reference 90%/80% display fractions and -50 px band-label offset, while the battery overlay decodes `common/sprites/sprites.res` and renders at its retail geometry with vertical flip, keyframe-local blink and 128/128 tint; bitmap text supports bold, italic and outline styling, falling back to the embedded Arimo host font only when the retail bitmap font is absent, while subtitles and status notifications keep the gameplay font stack, all from loaded flow/camera state, with overlays clipped inside the active non-letterbox viewport; scripted door/elevator poses and AI gun-holder visibility are published to renderer dynamic placements, and `Game_CutsceneDelete` clears transient effect entities. Host audio decodes ILSF samples, maintains spatial voices and looping mission music with profile speech, music and SFX gains, converts authored DefineSound raw z-up offsets into render-local metres with root-leaf overwrite, group-child retention and owner-orientation rotation for radar/siren/rotating sources, attenuates by authored min/max metres with lateral pan, preserves authored SoundDef looping for conditional, ambient, object and world sources while transient event sounds stop at sample end, releases door/elevator move loops when motion ends, clears stale gameplay voices, one-shots and queued PCM on cutscene entry while keeping same-frame cutscene requests, suppresses animation-trigger and world sound sources whose owning raw task has a disabled ancestor container, queues authored animation-trigger events crossed by first-person view-model clip playback at the listener, clamps mixed PCM, and feeds a Bevy `AudioPlugin` streaming source on the default output device. `--mute-audio` disables `AudioPlugin` and output entirely for headless/test runs. Exact retail effect sprites, muzzle flash, decals, recoil, direct audio-device output and menu music screens remain provisional. The pause overlay shows a centered double-bordered green panel over a dimmed scene with the title `Game Paused`, the entries `Resume Game`, `Restart Mission`, `Sound`, `Controls` and `Quit to Main Menu`, with the retail pointer sprite installed as the native OS cursor. It expands horizontally from the center while keeping its vertical size over four recovered 30 Hz menu updates (about 0.133 s), and closes back horizontally toward the center over the same duration while gameplay resumes. `Resume Game` or `Esc` returns to gameplay and recaptures the pointer; `Restart Mission` uses the gameplay retry path, restarts vehicles and resets the host audio voices/music caches and persistent weather simulations on the mission revision; `Sound` and `Controls` open provisional submenus with a `Back` row; `Quit to Main Menu` exits the application cleanly. Up/down/W/S navigate, Enter/Space activates, Left/Backspace returns from submenus, and pointer rows highlight and activate on click. In free-fly or non-gameplay viewer mode `Esc` keeps the original release/quit semantics: it releases capture and shows the click-to-recapture hint, and while released another `Esc` or `Q` quits. Closing the window always quits. The pointer is captured when the viewer is ready in a focused window or when the focused window is clicked. Capture hides the cursor and requests `CursorGrabMode::Locked`; the host consumes relative mouse motion directly and never warps the cursor. The host decodes the retail `menusystem` `pointer.spr` 20x22 sprite and installs it as a native OS custom cursor using the decoded image with hotspot `(2, 0)` matching the recovered `(-2, 0)` top-left offset whenever capture is released; pointer capture hides the OS cursor, and synthetic data roots without the sprite fall back to the default OS arrow cursor. While captured, the configured fire input fires the active player weapon, reload starts on its configured key, next and previous weapon actions cycle loaded owned entries and configured weapon-category inputs select category slots, skipping unowned weapons and empty non-selectable weapons. Focus loss releases capture, clears held keys, mouse buttons, accumulated motion and wheel deltas, and stops camera movement. Focus gain alone does not recapture; the next click does. Held keys and motion are ignored while pointer capture is inactive.
+- Generated settings bind gameplay, free-fly, weapon-category, alternate-fire, Peek and optics.
+- Settings are `[inputs]`, `[inputs.weapon_categories]` and `[actions]`.
+- They define IGIX defaults and accept a comma-separated string or a TOML list of key/mouse tokens.
+- Setting an action to `"profile"` inherits that action from the loaded `GOInRemap` entries.
+- `"none"` or an empty list unbinds it.
+- One key or mouse token can bind only one action.
+- An unsupported token, loaded profile remap or binding conflict fails before window launch.
+- The generated settings reference lists the default bindings.
+- Key, mouse and wheel token examples: `W`, `LeftCtrl`, `LeftAlt`, `Space`, `F3`, `Numpad0`.
+- More examples: `MouseLeft`, `MouseRight`, `WheelUp` and `WheelDown`.
+- `Shift` boost, wheel scaling, pointer capture and `F2`, `F3` are viewer-owned.
+- `Esc`, `Q` and `Enter` are also viewer-owned.
+- The configuration scripts define no actions for them.
+- Mouse motion adjusts yaw and pitch with settings sensitivity and optional inversion.
+- `Shift` applies the boost multiplier to horizontal movement speed.
+- The mouse wheel scales base speed multiplicatively within configured minimum and maximum.
+- `F3` toggles the debug HUD.
+- Peek and optic zoom actions are sampled as held inputs.
+- One-shot fire, alternate-fire, weapon-selection, reload, jump, binocular and wheel zoom latch.
+- Latching holds until the next fixed 30 Hz combat tick so quick taps or scrolls are not dropped.
+- Alternate fire is sampled once per press.
+- It toggles MP5SD aim or Dragunov scope mode there.
+- It also triggers one M16A2 M203 secondary shot per press.
+- Settings precedence is CLI option, `--set`, environment, edited `igix.toml` and profile seed.
+- The remaining precedence level is the built-in default.
+- An untouched auto-generated default config file counts as compiled defaults, not an override.
+- Input bindings use the configured value unless the action explicitly selects `"profile"`.
+- Profile display size and gamma seed the window and camera color grading.
+- Explicit viewer settings remain authoritative.
+- Profile audio enables and volumes seed initial flow music/SFX state before mission scripts.
+- Speech values remain in the active profile and settings until speech playback is implemented.
+- `Esc` opens the in-mission pause menu while captured gameplay is active.
+- Pointer capture releases, the cursor becomes visible, and simulation pauses without losing state.
+- Each gameplay frame the host applies live switch, terminal and explode-object model selections.
+- It applies them to the renderer's presentation variant entities.
+- The host syncs each soldier's gameplay position and heading to character selection components.
+- It syncs stand/moving/firing clip state and fallback clip by raw soldier task index.
+- It rebuilds transient combat effect entities from the session's effect descriptors.
+- It applies config-scaled AI gunfire/grenade blast damage to the health HUD after advancing.
+- Combat effects use unlit blended materials for smoke, explosion, tracer and decal descriptors.
+- Tracers project recovered near-clipped one-pixel screen-space lines with ammo-gradient fractions.
+- Tracer alpha is depth-attenuated; decals use authored material textures.
+- Cutscene presentation draws letterbox bars and QVM mode/colour/noise filters through a UI shader.
+- The filters are line/band/handicam and the shader is ordered beneath all other UI overlays.
+- The band pass multiplies the scene; grey CAMERA N label, brackets and timecode stay unfiltered.
+- Localized subtitles, notifications, binocular mask and letterbox also remain unfiltered.
+- Band passes draw multiplicative 5% alternating band blocks with 2-pixel gradient rows.
+- A CAMERA N label cycles by authored BAND_UPDATE keyframes.
+- Line/handicam passes alpha-blend 4-pixel scanlines and the three-word PRNG line streak table.
+- The streak table is driven by authored Noise.
+- Cutscene labels/timecode decode retail `computer/font1.fnt` bitmap glyphs with baked outlines.
+- They keep the reference 117x20 font box, retail advances and 100/128 grey primitive colour.
+- They anchor at the reference 90%/80% display fractions and -50 px band-label offset.
+- The battery overlay decodes `common/sprites/sprites.res` at retail geometry with vertical flip.
+- It uses keyframe-local blink and 128/128 tint.
+- Bitmap text supports bold, italic and outline styling.
+- It falls back to the embedded Arimo host font only when the retail bitmap font is absent.
+- Subtitles and notifications keep the gameplay font stack, all from loaded flow/camera state.
+- Overlays clip inside the active non-letterbox viewport.
+- Scripted door/elevator poses and AI gun-holder visibility publish to dynamic renderer placements.
+- `Game_CutsceneDelete` clears transient effect entities.
+- Host audio decodes ILSF samples and maintains spatial voices and looping music with profile gains.
+- It converts authored DefineSound raw z-up offsets into render-local metres.
+- Conversion uses root-leaf overwrite and group-child retention.
+- It uses owner-orientation rotation for radar/siren/rotating sources.
+- It attenuates by authored min/max metres with lateral pan.
+- It preserves authored SoundDef looping for conditional, ambient, object and world sources.
+- Transient event sounds stop at sample end, and door/elevator move loops release when motion ends.
+- It clears stale gameplay voices, one-shots and queued PCM on cutscene entry.
+- Same-frame cutscene requests are kept.
+- It suppresses animation-trigger and world sources whose owning task has a disabled ancestor.
+- It queues animation-trigger events crossed by first-person view-model playback at the listener.
+- It clamps mixed PCM and feeds a Bevy `AudioPlugin` streaming source on the default output device.
+- `--mute-audio` disables `AudioPlugin` and output entirely for headless/test runs.
+- Exact retail effect sprites, muzzle flash, decals and recoil remain provisional.
+- Direct audio-device output and menu music screens also remain provisional.
+- The pause overlay shows a centered double-bordered green panel over a dimmed scene.
+- Its title is `Game Paused` with `Resume Game`, `Restart Mission`, `Sound`, `Controls`.
+- The last entry is `Quit to Main Menu`; the retail pointer sprite is the native OS cursor.
+- It expands horizontally from center keeping vertical size over four recovered 30 Hz menu updates.
+- That is about 0.133 s; it closes back horizontally over the same duration while gameplay resumes.
+- `Resume Game` or `Esc` returns to gameplay and recaptures the pointer.
+- `Restart Mission` uses the gameplay retry path and restarts vehicles.
+- It resets audio voices/music caches and weather simulations on the mission revision.
+- `Sound` and `Controls` open provisional submenus with a `Back` row.
+- `Quit to Main Menu` exits the application cleanly.
+- Up/down/W/S navigate, Enter/Space activates and Left/Backspace returns from submenus.
+- Pointer rows highlight and activate on click.
+- In free-fly or non-gameplay viewer mode `Esc` keeps the original release/quit semantics.
+- It releases capture and shows the click-to-recapture hint.
+- While released another `Esc` or `Q` quits; closing the window always quits.
+- The pointer is captured when the viewer is ready in a focused window or that window is clicked.
+- Capture hides the cursor and requests `CursorGrabMode::Locked`.
+- The host consumes relative mouse motion directly and never warps the cursor.
+- The host decodes retail `menusystem` `pointer.spr` 20x22 into a native OS custom cursor.
+- It uses hotspot `(2, 0)` matching the recovered `(-2, 0)` offset when capture releases.
+- Pointer capture hides the OS cursor; roots without the sprite use the default OS arrow.
+- While captured, configured fire input fires the active player weapon.
+- Reload starts on its configured key.
+- Next and previous weapon actions cycle loaded owned entries.
+- Weapon-category inputs select category slots, skipping unowned and empty non-selectable weapons.
+- Focus loss releases capture and clears held keys, mouse buttons, motion and wheel deltas.
+- Focus loss stops camera movement; focus gain alone does not recapture, the next click does.
+- Held keys and motion are ignored while pointer capture is inactive.
 
 ## Gameplay HUD
 
-When the loaded world carries decoded status-screen sprites, the host renders the retail bottom-left health silhouette in a gameplay UI layer under the camera. The green ring/bracket background sprite sits at the recovered 6.25% width and 89.5833% height anchor; the orange striped figure is bottom-anchored and cropped from the top by the current health fraction. The same gameplay layer renders a bottom-right text HUD showing the active loaded weapon display name above `clip / reserve` counts (or `--` for weapons without an ammo record, such as the knife), updating from the active per-weapon runtime. Exact retail weapon label/icon layout and ammo widget styles remain provisional. The debug HUD remains a separate F3-toggleable layer, hidden by default.
+- With decoded status-screen sprites, the host renders the retail bottom-left health silhouette.
+- It draws in a gameplay UI layer under the camera at the bottom left.
+- The green ring/bracket background sprite sits at the 6.25% width and 89.5833% height anchor.
+- The orange striped figure is bottom-anchored and cropped from the top by health fraction.
+- The same layer renders a bottom-right text HUD with the active loaded weapon display name.
+- It shows `clip / reserve` counts, or `--` for weapons without an ammo record such as the knife.
+- It updates from the active per-weapon runtime.
+- Exact retail weapon label/icon layout and ammo widget styles remain provisional.
+- The debug HUD is a separate F3-toggleable layer, hidden by default.
 
 ## Gameplay view model
 
-For every loaded weapon-cycle weapon, the world loader builds a retail HumanView `005_01_1` arm/hand mesh variant with skeleton 5 posed by that weapon's stand clip and attaches the weapon's `gun_model` mesh rigidly at recovered HumanView bone 3 using the evaluated bone position and rotation. Recovered dynamic gun attachments (`GunClip`/`CABarrel`/`Gunx2` through gun event slot four on skeleton bone 52, and `GunMovingPart`/`CAClip` through slot five on bone 55) stay separate from the weapon body and follow their per-clip skeleton bone poses so slides, barrels and magazines animate with fire, reload and other weapon actions. Static weapon, enemy carried-weapon and transient effect model meshes recursively merge their visible MEF `ATTA` child attachments with composed local transforms, while static placements keep separate attachment placements for magic-object behaviors. The standalone HumanView presentation path retains the stand clip's root translation, while placed world characters keep the skeleton origin fixed without offsetting skinned bones. Shared model textures are deduplicated across variants. No arbitrary hand or weapon placement constants are used: each posed hand mesh and bone-attached weapon already lives in camera-local engine space with forward along `-Z`. The renderer copies the active camera transform onto all view-model batches before transform propagation so the view model moves in the same frame as the camera, adds the gameplay-reported world-vertical landing reaction offset on top of the dipped camera eye, applies the recovered HumanView projection width (`tan 30 deg` relative to the world `tan 45 deg` width) to camera-local X/Y coordinates so the view model matches retail first-person framing, uses frustum culling disabled, keeps each section's retail lighting state and disables fog. The host also spawns a dedicated overlay `Camera3d` with order 1, no colour clear and the same transform and projection as the main camera; view-model batches render only on its render layer with a freshly cleared depth buffer, so bullet-hole decals, particle effects, tracers and world geometry never draw over the weapon or muzzle even when the player fires at point-blank surfaces. All viewer and gameplay UI targets that topmost overlay camera so the UI pass runs after the weapon and composites above it. The host toggles the matching weapon-id variant visible each frame from the active gameplay weapon runtime, so selecting another owned weapon switches both the posed hand clip and the displayed gun model. Loaded weapon action clips (`StandAnim`, `MoveAnim`, `FireAnim1..3`, `ReloadAnim`) drive runtime first-person hand and weapon skinning from the recovered player action state; looping stand, walk, run and crouch actions crossfade over the recovered `PrepareBoneRigTrack` 0.2 s (six 30 Hz update) blend with per-bone quaternion slerp when movement starts or stops, and wrap at their loaded duration, firing restarts at keyframe zero for every shot and holds at the loaded clip end, and reloading one-shot actions hold at their loaded clip end without being cut by movement, reload input, fire input or a queued weapon switch. Authored clip event triggers crossed during view-model playback queue their loaded animation-trigger sounds from the listener position, including the Glock reload clip's `glock_reload_1..3` sounds. Peek applies the recovered body-state `0x2c` lean offsets to the swept camera eye, and landings apply the recovered single half-sine camera dip with the view model dropping an additional `0.075` share of the dip before both return together. Weapon switching plays the recovered non-skippable holster/equip pose: the first-person hand and weapon rotate to the authored lower targets (`-35°` X and `-20°` Z) across the recovered eleven 30 Hz updates at `3.3333°/1.905°/update`, swap the equipped weapon at the lowered midpoint, then return to the ready pose over eleven more updates; movement, fire, reload and further switch inputs cannot interrupt either phase. The pose angle is sampled continuously from real frame delta with the recovered angular rates and phase duration so the motion stays smooth at any frame rate while state transitions retain their 30 Hz timing. Sway/recoil and aim sway remain provisional. Enemy characters use the same loaded `gun_model` from their primary `Gun` task; the world loader derives the loaded skeleton's terminal unskinned auxiliary bone as the carried-weapon bone and the renderer follows the parent character animation pose with the enemy weapon model each frame.
+- Per loaded weapon-cycle weapon, the loader builds a retail HumanView `005_01_1` arm/hand mesh.
+- It uses skeleton 5 posed by that weapon's stand clip.
+- It attaches the weapon's `gun_model` mesh rigidly at recovered HumanView bone 3.
+- Attachment uses the evaluated bone position and rotation.
+- Dynamic gun attachments (`GunClip`/`CABarrel`/`Gunx2`, bone 52) stay separate from the body.
+- Those use gun event slot four and follow per-clip skeleton bone poses.
+- `GunMovingPart`/`CAClip` through slot five on bone 55 also follow per-clip bone poses.
+- Slides, barrels and magazines animate with fire, reload and other weapon actions.
+- Static weapon, enemy weapon and effect meshes recursively merge visible `ATTA` attachments.
+- Merging composes local transforms kept from the attachments.
+- Static placements keep separate attachment placements for magic-object behaviors.
+- The standalone HumanView path retains the stand clip's root translation.
+- Placed world characters keep the skeleton origin fixed without offsetting skinned bones.
+- Shared model textures are deduplicated across variants.
+- No arbitrary hand or weapon placement constants are used.
+- Each posed hand mesh and attached weapon lives in camera-local space with forward `-Z`.
+- The renderer copies the active camera transform onto all view-model batches before propagation.
+- The view model therefore moves in the same frame as the camera.
+- It adds the gameplay landing reaction offset on top of the dipped camera eye.
+- It applies the recovered HumanView projection width (`tan 30 deg` vs world `tan 45 deg`) to X/Y.
+- The view model therefore matches retail first-person framing.
+- It disables frustum culling, keeps each section's retail lighting state and disables fog.
+- The host spawns a dedicated overlay `Camera3d` with order 1 and no colour clear.
+- The overlay copies the main camera's transform and projection.
+- View-model batches render only on its render layer with a freshly cleared depth buffer.
+- Bullet-hole decals, particles, tracers and geometry never draw over the weapon or muzzle.
+- All viewer and gameplay UI targets that topmost overlay camera so UI runs above the weapon.
+- The host toggles the matching weapon-id variant visible each frame from the active weapon runtime.
+- Selecting another owned weapon switches both the posed hand clip and displayed gun model.
+- Loaded clips (`StandAnim`, `MoveAnim`, `FireAnim1..3`, `ReloadAnim`) drive first-person skinning.
+- They use the recovered player action state.
+- Looping stand, walk, run and crouch actions crossfade over the `PrepareBoneRigTrack` 0.2 s blend.
+- The blend is six 30 Hz updates with per-bone quaternion slerp when movement starts or stops.
+- Looping actions wrap at their loaded duration.
+- Firing restarts at keyframe zero for every shot and holds at the loaded clip end.
+- Reloading one-shot actions hold at their loaded clip end.
+- Movement, reload input, fire input or queued weapon switch do not cut them.
+- Authored clip event triggers during view-model playback queue loaded animation-trigger sounds.
+- Those sounds play from the listener, including the Glock reload clip's `glock_reload_1..3`.
+- Peek applies the recovered body-state `0x2c` lean offsets to the swept camera eye.
+- Landings apply the recovered single half-sine camera dip.
+- The view model drops an additional `0.075` share of the dip before both return together.
+- Weapon switching plays the recovered non-skippable holster/equip pose.
+- The hand and weapon rotate to authored lower targets (`-35°` X and `-20°` Z).
+- That takes eleven recovered 30 Hz updates at `3.3333°/1.905°/update`.
+- The equipped weapon swaps at the lowered midpoint, then returns over eleven more updates.
+- Movement, fire, reload and further switch inputs cannot interrupt either phase.
+- The pose angle is sampled continuously from real frame delta with recovered rates and duration.
+- The motion stays smooth at any frame rate while state transitions retain their 30 Hz timing.
+- Sway/recoil and aim sway remain provisional.
+- Enemy characters use the same loaded `gun_model` from their primary `Gun` task.
+- The world loader derives the skeleton's terminal unskinned auxiliary bone as the weapon bone.
+- The renderer follows the parent character animation pose with the enemy weapon model each frame.
 
 ## Debug HUD
 
-The debug HUD is a text-only Bevy UI overlay targeted at the host camera. It is hidden by default, can start visible through settings and toggles as one whole layer with `F3`. Its content is driven by one load summary captured at startup and current runtime state; it never reparses files or rebuilds asset lists per frame. HUD text refreshes are throttled to at most ten per second, and gameplay HUD, pause UI and root visibility writes only touch Bevy components when their values change so unchanged UI nodes skip per-frame text layout and change propagation.
-
-The overlay shows the selected mission path, load counts for tasks, typed placements, `HumanPlayer` spawns, models, textures, mesh sections, terrain cells/triangles/materials/tile maps/textures and sky layers, plus camera position, yaw, pitch, current speed, smoothed frame time and FPS, warning/error status, the bounded latest diagnostic and the capture hint. HUD camera labels and truncated diagnostics use plain ASCII (`deg` and `...`) and render in the bundled HUD font stack embedded in the viewer binary: Alexandria is the English primary font, Kelly Slab is the other-language primary font used when Alexandria lacks coverage, and Arimo is the secondary font, with a 2 px drop shadow. Frame timing uses an exponential moving average over real frame deltas. Full structured warnings and errors go to stderr and logs; the HUD keeps only a short summary and one bounded latest line.
+- The debug HUD is a text-only Bevy UI overlay targeted at the host camera.
+- It is hidden by default, can start visible through settings and toggles as one layer with `F3`.
+- Its content is driven by one startup load summary plus current runtime state.
+- It never reparses files or rebuilds asset lists per frame.
+- HUD text refreshes are throttled to at most ten per second.
+- Gameplay HUD, pause UI and root visibility writes only touch components when values change.
+- Unchanged UI nodes therefore skip per-frame text layout and change propagation.
+- The overlay shows the selected mission path, load counts for tasks and typed placements.
+- It shows `HumanPlayer` spawns, models, textures, mesh sections and sky layers.
+- It also shows terrain cells/triangles/materials/tile maps/textures.
+- It shows camera position, yaw, pitch, current speed, smoothed frame time and FPS.
+- It shows warning/error status, the bounded latest diagnostic and the capture hint.
+- HUD camera labels and truncated diagnostics use plain ASCII (`deg` and `...`).
+- They render in the bundled HUD font stack embedded in the viewer binary.
+- Alexandria is the English primary font.
+- Kelly Slab is the other-language primary font used when Alexandria lacks coverage.
+- Arimo is the secondary font, with a 2 px drop shadow.
+- Frame timing uses an exponential moving average over real frame deltas.
+- Full structured warnings and errors go to stderr and logs.
+- The HUD keeps only a short summary and one bounded latest line.
 
 ## Build and runtime notes
 
-The host enables Bevy windowing, UI, text, input, logging and font features. It enables winit's dynamic Wayland loading so builds do not require Wayland development headers. Linux runs still need the normal Bevy/winit runtime window libraries for Wayland or X11 and xkbcommon, plus a Vulkan-capable graphics driver supplied by the system. The Nix development shell provides those window libraries, the Vulkan loader and the host graphics-driver library and ICD directories when present. No Nix-specific path or host setup is baked into source, docs or tests.
+- The host enables Bevy windowing, UI, text, input, logging and font features.
+- It enables winit's dynamic Wayland loading so builds do not require Wayland development headers.
+- Linux runs still need normal Bevy/winit runtime window libraries for Wayland or X11 and xkbcommon.
+- They also need a Vulkan-capable graphics driver supplied by the system.
+- The Nix development shell provides those window libraries, the Vulkan loader and ICD directories.
+- It provides the host graphics-driver library when present.
+- No Nix-specific path or host setup is baked into source, docs or tests.
 
 ## Provisional behavior and deferred work
 
-Viewer defaults for speed, boost, vertical speed, wheel steps, sensitivity, HUD visibility and window size are provisional tuning values, not parity constants. Camera feel, pointer capture on the selected desktop backend, HUD legibility, resize behavior and clean quit remain provisional until the maintainer playtest. Main-menu screens, full in-app settings pages, fullscreen switching, automatic config writes, other missions and LOD or mission-clock animated-lighting behavior remain outside this host slice.
+- Viewer defaults for speed, boost, vertical speed, wheel steps and sensitivity are provisional.
+- HUD visibility and window size are also provisional tuning values, not parity constants.
+- Camera feel, pointer capture, HUD legibility, resize and clean quit await maintainer playtest.
+- Main-menu screens, settings pages, fullscreen switching and auto config writes stay outside.
+- Other missions and LOD or mission-clock animated-lighting behavior stay outside this host slice.
