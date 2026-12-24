@@ -116,6 +116,9 @@ struct PendingTracer {
 
     /// Authored start/end colour gradient.
     colours: TracerColours,
+
+    /// Effective range in metres used to normalize the tracer gradient fractions.
+    range: f64,
 }
 
 /// One sampled point inside the unit disk for recoil randomization.
@@ -482,7 +485,11 @@ impl GameplaySession {
 
             self.apply_player_hit(
                 outcome,
-                tracer.map(|colours| PendingTracer { origin, colours }),
+                tracer.map(|colours| PendingTracer {
+                    origin,
+                    colours,
+                    range,
+                }),
             )?;
         }
 
@@ -817,11 +824,19 @@ impl GameplaySession {
         tracer: Option<PendingTracer>,
     ) -> Result<(), GameplayError> {
         if let Some(tracer) = tracer {
+            let end_fraction = if tracer.range > 0.0 {
+                (outcome.distance / tracer.range).clamp(0.0, 1.0) as f32
+            } else {
+                0.0
+            };
+
             self.session_effects.effects.spawn_tracer(
                 tracer.origin,
                 outcome.point,
                 tracer.colours.start,
                 tracer.colours.end,
+                0.0,
+                end_fraction,
             );
         }
 

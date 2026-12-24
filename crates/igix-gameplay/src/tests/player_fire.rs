@@ -384,6 +384,18 @@ fn loaded_tracer_flag_controls_hitscan_tracer_emission() {
     let with_tracer = fire_once(&mut session);
 
     assert_eq!(tracer_count(&with_tracer), 1);
+
+    let EffectDescriptor::Tracer {
+        start_fraction,
+        end_fraction,
+        ..
+    } = latest_tracer(&session)
+    else {
+        panic!("tracer descriptor");
+    };
+
+    assert_eq!(start_fraction, 0.0);
+    assert!((end_fraction - 1.0).abs() < 1.0e-6);
 }
 
 #[test]

@@ -145,6 +145,12 @@ pub struct ShotTracer {
     /// Authored tracer end RGB colour in 0..=1.
     pub end_colour: ColorRgb,
 
+    /// Start fraction along the fired shot range for the authored colour/alpha gradient.
+    pub start_fraction: f32,
+
+    /// End fraction along the fired shot range for the authored colour/alpha gradient.
+    pub end_fraction: f32,
+
     /// Elapsed lifetime ticks.
     pub age_ticks: u32,
 
@@ -366,6 +372,12 @@ pub enum EffectDescriptor {
 
         /// Authored end colour in 0..=1.
         end_colour: ColorRgb,
+
+        /// Start fraction along the fired shot range for the authored colour/alpha gradient.
+        start_fraction: f32,
+
+        /// End fraction along the fired shot range for the authored colour/alpha gradient.
+        end_fraction: f32,
 
         /// Remaining alpha in 0..=1.
         alpha: f32,

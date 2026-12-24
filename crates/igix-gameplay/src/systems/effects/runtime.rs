@@ -184,19 +184,23 @@ impl EffectRuntime {
         });
     }
 
-    /// Spawns one tracer segment using authored start/end colours.
+    /// Spawns one tracer segment using authored start/end colours and range fractions.
     pub fn spawn_tracer(
         &mut self,
         start: WorldVector,
         end: WorldVector,
         start_colour: ColorRgb,
         end_colour: ColorRgb,
+        start_fraction: f32,
+        end_fraction: f32,
     ) {
         self.tracers.push(ShotTracer {
             start,
             end,
             start_colour,
             end_colour,
+            start_fraction: start_fraction.clamp(0.0, 1.0),
+            end_fraction: end_fraction.clamp(0.0, 1.0),
             age_ticks: 0,
             age_fraction: 0.0,
             life_ticks: RECOVERED_TRACER_VISIBLE_TICKS.max(1),
@@ -390,6 +394,8 @@ impl EffectRuntime {
                 end: tracer.end,
                 start_colour: tracer.start_colour,
                 end_colour: tracer.end_colour,
+                start_fraction: tracer.start_fraction,
+                end_fraction: tracer.end_fraction,
                 alpha: tracer.alpha,
             });
         }

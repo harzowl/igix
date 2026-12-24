@@ -277,11 +277,15 @@ fn assert_tracer_descriptor(
                 start: a,
                 end: b,
                 start_colour,
+                start_fraction,
+                end_fraction,
                 alpha,
                 ..
             } if *a == start
                 && *b == end
                 && *alpha == 1.0
+                && *start_fraction == 0.0
+                && *end_fraction == 0.75
                 && *start_colour
                     == igix_mission::ColorRgb {
                         red: 1.0,
@@ -311,6 +315,8 @@ fn effects_spawn_advance_and_describe_tracers() {
             green: 1.0,
             blue: 0.0,
         },
+        0.0,
+        0.75,
     );
     assert_eq!(effects.tracers.len(), 1);
     assert_eq!(effects.tracers[0].life_ticks, 1);
