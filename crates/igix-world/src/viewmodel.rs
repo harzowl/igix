@@ -6,7 +6,7 @@ use igix_core::RenderPosition;
 
 use crate::geometry::{AxisAlignedBounds, SceneDirection, SceneNormal};
 use crate::model::BonePoseTransform;
-use crate::model::{AnimationSet, ModelMesh, ModelSkin, ModelVertex};
+use crate::model::{AnimationSet, ModelMesh, ModelSkin, ModelVertex, PosedSections};
 
 /// Recovered primary weapon attachment bone in the HumanView bone array.
 const HUMAN_VIEW_WEAPON_BONE: usize = 3;
@@ -262,45 +262,111 @@ impl ViewModelVariant {
             return None;
         }
 
-        let time = if time_seconds.is_finite() {
-            time_seconds
+        let time = finite_time(time_seconds);
+        let posed = animation
+            .hand_skin
+            .pose_sections_and_normals_with_root_motion(&animation.hand_set, clip_id, time);
+
+        build_view_model_pose(animation, posed, |bone_index| {
+            animation
+                .hand_set
+                .pose_bone_transform_with_root_motion(clip_id, time, bone_index)
+        })
+    }
+
+    /// Samples a blended pose between an outgoing clip time and an incoming clip time.
+    ///
+    /// `from_weight` is the outgoing clip share matching the recovered bone blend
+    /// tree (1 for the outgoing clip, 0 for the incoming clip).
+    #[must_use]
+    pub fn pose_blended(
+        &self,
+        from_clip_id: i32,
+        from_time_seconds: f32,
+        to_clip_id: i32,
+        to_time_seconds: f32,
+        from_weight: f32,
+    ) -> Option<ViewModelPose> {
+        let animation = self.animation.as_ref()?;
+
+        if from_clip_id < 0
+            || to_clip_id < 0
+            || animation.hand_set.clip(from_clip_id).is_none()
+            || animation.hand_set.clip(to_clip_id).is_none()
+        {
+            return None;
+        }
+
+        let from_time = finite_time(from_time_seconds);
+        let to_time = finite_time(to_time_seconds);
+        let weight = if from_weight.is_finite() {
+            from_weight.clamp(0.0, 1.0)
         } else {
             0.0
         };
         let posed = animation
             .hand_skin
-            .pose_sections_and_normals_with_root_motion(&animation.hand_set, clip_id, time);
-        let bone = animation.hand_set.pose_bone_transform_with_root_motion(
-            clip_id,
-            time,
-            HUMAN_VIEW_WEAPON_BONE,
-        )?;
-        let hand = posed
-            .positions
-            .into_iter()
-            .zip(posed.normals)
-            .map(|(positions, normals)| ViewModelSectionPose { positions, normals })
-            .collect();
-        let mut parts = Vec::with_capacity(animation.weapon_parts.len());
+            .pose_sections_and_normals_blended_with_root_motion(
+                &animation.hand_set,
+                from_clip_id,
+                from_time,
+                to_clip_id,
+                to_time,
+                weight,
+            );
 
-        for part in &animation.weapon_parts {
-            let bone = animation.hand_set.pose_bone_transform_with_root_motion(
-                clip_id,
-                time,
-                part.role.bone_index(),
-            )?;
-
-            parts.push(ViewModelWeaponPartPose {
-                role: part.role,
-                sections: pose_rigid_sections(&part.mesh, bone),
-            });
-        }
-
-        Some(ViewModelPose {
-            hand,
-            weapon: pose_rigid_sections(&animation.weapon_base, bone),
-            parts,
+        build_view_model_pose(animation, posed, |bone_index| {
+            animation
+                .hand_set
+                .pose_bone_transform_blended_with_root_motion(
+                    from_clip_id,
+                    from_time,
+                    to_clip_id,
+                    to_time,
+                    weight,
+                    bone_index,
+                )
         })
+    }
+}
+
+/// Builds a posed view model from skinned hand sections and skeleton bone lookup.
+fn build_view_model_pose(
+    animation: &ViewModelAnimation,
+    posed: PosedSections,
+    bone_transform: impl Fn(usize) -> Option<BonePoseTransform>,
+) -> Option<ViewModelPose> {
+    let bone = bone_transform(HUMAN_VIEW_WEAPON_BONE)?;
+    let hand = posed
+        .positions
+        .into_iter()
+        .zip(posed.normals)
+        .map(|(positions, normals)| ViewModelSectionPose { positions, normals })
+        .collect();
+    let mut parts = Vec::with_capacity(animation.weapon_parts.len());
+
+    for part in &animation.weapon_parts {
+        let bone = bone_transform(part.role.bone_index())?;
+
+        parts.push(ViewModelWeaponPartPose {
+            role: part.role,
+            sections: pose_rigid_sections(&part.mesh, bone),
+        });
+    }
+
+    Some(ViewModelPose {
+        hand,
+        weapon: pose_rigid_sections(&animation.weapon_base, bone),
+        parts,
+    })
+}
+
+/// Clamps a clip time into a finite non-negative value.
+fn finite_time(time_seconds: f32) -> f32 {
+    if time_seconds.is_finite() {
+        time_seconds
+    } else {
+        0.0
     }
 }
 

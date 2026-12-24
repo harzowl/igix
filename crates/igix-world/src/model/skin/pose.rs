@@ -62,6 +62,42 @@ impl AnimationSet {
     pub(super) fn evaluate_default_poses_with_root_motion(&self, clip_id: i32) -> Vec<BonePose> {
         self.evaluate_bone_poses_with_root_motion(clip_id, 0.0)
     }
+
+    /// Evaluates a blended hierarchy between two clip times with root motion applied.
+    ///
+    /// The weight follows the recovered bone blend tree: `from_weight` of one is
+    /// the outgoing clip and zero is the incoming clip, with per-bone quaternion
+    /// spherical interpolation and linear root translation mixing.
+    pub(super) fn evaluate_blended_bone_poses_with_root_motion(
+        &self,
+        from_clip_id: i32,
+        from_time_seconds: f32,
+        to_clip_id: i32,
+        to_time_seconds: f32,
+        from_weight: f32,
+    ) -> Vec<BonePose> {
+        let from_rotations = sample_clip_rotations(self, from_clip_id, from_time_seconds);
+        let to_rotations = sample_clip_rotations(self, to_clip_id, to_time_seconds);
+        let weight = from_weight.clamp(0.0, 1.0);
+        let rotations = from_rotations
+            .into_iter()
+            .zip(to_rotations)
+            .map(|(from, to)| slerp(to, from, weight))
+            .collect::<Vec<_>>();
+        let from_root = self.clip(from_clip_id).map_or(RawVector::ZERO, |clip| {
+            clip.sample_root_translation(from_time_seconds)
+        });
+        let to_root = self.clip(to_clip_id).map_or(RawVector::ZERO, |clip| {
+            clip.sample_root_translation(to_time_seconds)
+        });
+        let root = RawVector::new(
+            from_root.x * weight + to_root.x * (1.0 - weight),
+            from_root.y * weight + to_root.y * (1.0 - weight),
+            from_root.z * weight + to_root.z * (1.0 - weight),
+        );
+
+        evaluate_with_rotations(self, &rotations, root)
+    }
 }
 
 /// Samples bone rotations into hierarchical raw bone poses.

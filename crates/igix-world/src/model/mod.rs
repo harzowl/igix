@@ -12,7 +12,9 @@ mod section;
 pub(crate) mod skin;
 mod viewmodel;
 mod weapons;
-pub(crate) use skin::{AnimationClip, AnimationSet, BonePoseTransform, ModelSkin, RawVector};
+pub(crate) use skin::{
+    AnimationClip, AnimationSet, BonePoseTransform, ModelSkin, PosedSections, RawVector,
+};
 
 #[cfg(test)]
 pub(crate) use skin::{AnimationEvent, RootKey};

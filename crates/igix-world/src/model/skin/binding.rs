@@ -58,6 +58,27 @@ impl AnimationSet {
 
         poses.get(bone_index).map(bone_pose_transform)
     }
+
+    /// Evaluates one skeleton bone from a blended hierarchy with root motion.
+    pub(crate) fn pose_bone_transform_blended_with_root_motion(
+        &self,
+        from_clip_id: i32,
+        from_time_seconds: f32,
+        to_clip_id: i32,
+        to_time_seconds: f32,
+        from_weight: f32,
+        bone_index: usize,
+    ) -> Option<BonePoseTransform> {
+        let poses = self.evaluate_blended_bone_poses_with_root_motion(
+            from_clip_id,
+            from_time_seconds,
+            to_clip_id,
+            to_time_seconds,
+            from_weight,
+        );
+
+        poses.get(bone_index).map(bone_pose_transform)
+    }
 }
 
 /// Converts one raw-space evaluated bone pose into engine-space coordinates.
@@ -374,6 +395,28 @@ impl ModelSkin {
         time_seconds: f32,
     ) -> PosedSections {
         let poses = set.evaluate_bone_poses_with_root_motion(clip_id, time_seconds);
+        let posed = self.pose_from_poses(&poses);
+
+        self.sections_from_posed(&posed)
+    }
+
+    /// Poses every section and normal from a blended hierarchy with root motion.
+    pub(crate) fn pose_sections_and_normals_blended_with_root_motion(
+        &self,
+        set: &AnimationSet,
+        from_clip_id: i32,
+        from_time_seconds: f32,
+        to_clip_id: i32,
+        to_time_seconds: f32,
+        from_weight: f32,
+    ) -> PosedSections {
+        let poses = set.evaluate_blended_bone_poses_with_root_motion(
+            from_clip_id,
+            from_time_seconds,
+            to_clip_id,
+            to_time_seconds,
+            from_weight,
+        );
         let posed = self.pose_from_poses(&poses);
 
         self.sections_from_posed(&posed)

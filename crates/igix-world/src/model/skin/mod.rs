@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 pub(crate) use parse::load_animation_set;
 
-pub(crate) use binding::{BonePoseTransform, ModelSkin, PosedSkinnedVertex};
+pub(crate) use binding::{BonePoseTransform, ModelSkin, PosedSections, PosedSkinnedVertex};
 
 /// Maximum bones accepted from one retail skeleton set.
 const MAX_BONES: usize = 1024;
