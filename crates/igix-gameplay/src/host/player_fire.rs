@@ -492,6 +492,7 @@ impl GameplaySession {
                     colours,
                     range,
                 }),
+                false,
             )?;
         }
 
@@ -507,8 +508,13 @@ impl GameplaySession {
         world: &CollisionWorld,
         angles_degrees: &[f64],
     ) -> Result<(), GameplayError> {
-        let targets = self.player_hitscan_targets()?;
         let camera = self.session_camera.last_camera;
+
+        // Recovered single-shot gun script selects the loaded fire sample on
+        // every shot before projectile dispatch, including knife misses.
+        self.play_player_fire_sound(weapon, camera.position);
+
+        let targets = self.player_hitscan_targets()?;
         let range = f64::from(weapon.presentation.effective_range);
         let materials = self.session_definitions.definitions.materials.clone();
         let mut best: Option<HitOutcome> = None;
@@ -541,7 +547,7 @@ impl GameplaySession {
             return Ok(());
         };
 
-        self.apply_player_hit(outcome, None)
+        self.apply_player_hit(outcome, None, true)
     }
 
     /// Samples one circular-cone spread direction using the recovered radial law.
@@ -825,6 +831,7 @@ impl GameplaySession {
         &mut self,
         outcome: HitOutcome,
         tracer: Option<PendingTracer>,
+        melee: bool,
     ) -> Result<(), GameplayError> {
         if let Some(tracer) = tracer {
             let end_fraction = if tracer.range > 0.0 {
@@ -852,7 +859,7 @@ impl GameplaySession {
         }
 
         let Some(target_id) = outcome.target else {
-            if outcome.world_hit {
+            if outcome.world_hit && !melee {
                 let back_face = outcome.direction.dot(outcome.normal) >= 0.0;
                 let material_effect = outcome.material_index.and_then(|index| {
                     self.session_definitions
@@ -887,7 +894,24 @@ impl GameplaySession {
         else {
             return Ok(());
         };
-        self.damage_ai_agent(index, outcome.damage, outcome.point)?;
+        let killed = self.damage_ai_agent(index, outcome.damage, outcome.point)?;
+
+        if melee {
+            if !killed {
+                let hit_sound = format!(
+                    "ai_hit_{}",
+                    self.session_runtime.combat_random.bounded(3) + 1
+                );
+
+                self.queue_effect_sound(&hit_sound, outcome.point, false);
+
+                if self.target_is_base_human_soldier(target_id) {
+                    self.queue_effect_sound("stab_01", outcome.point, false);
+                }
+            }
+
+            return Ok(());
+        }
 
         let material_effect = self
             .session_definitions
@@ -908,6 +932,30 @@ impl GameplaySession {
         }
 
         Ok(())
+    }
+
+    /// Reports whether one hit agent uses the base `HumanSoldier` task family.
+    fn target_is_base_human_soldier(&self, target_id: i32) -> bool {
+        let Some(raw_task_index) = self
+            .state
+            .dynamic_state
+            .ai
+            .iter()
+            .find(|agent| agent.core.id == target_id)
+            .and_then(|agent| agent.target.soldier_raw_task_index)
+        else {
+            return false;
+        };
+
+        self.session_mission
+            .mission
+            .model_state
+            .static_models
+            .iter()
+            .any(|record| {
+                record.header.raw_task_index == raw_task_index
+                    && record.kind == igix_mission::StaticModelKind::HumanSoldier
+            })
     }
 
     /// Queues material-driven footstep, landing and wet-weather sound events.

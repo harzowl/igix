@@ -3,6 +3,7 @@
 use tempfile::TempDir;
 
 use crate::GameplaySession;
+use crate::definitions::WeaponFireClipDurations;
 use crate::player::{CollisionBox, CollisionTriangle, CollisionWorld, PlayerInput, WorldVector};
 use crate::systems::{ActorCollisionBounds, AiAgentState, EffectDescriptor};
 use crate::tests::fixtures::{
@@ -56,6 +57,12 @@ struct TestWeapon {
 
     /// Loaded `Casing Model` weapon presentation stem.
     casing_model: &'static str,
+
+    /// Loaded `Rounds/Clip` value.
+    rounds_per_clip: i32,
+
+    /// Loaded `Projectile Task Type` symbol.
+    projectile_task_type: &'static str,
 }
 
 impl Default for TestWeapon {
@@ -74,6 +81,8 @@ impl Default for TestWeapon {
             fire_sound_loop_end: "",
             detection_symbol: "HUMANAI_DETECTIONEVENT_GUNSHOT_RANGE",
             casing_model: "113_01_1",
+            rounds_per_clip: 17,
+            projectile_task_type: "TASKTYPE_GUNSHOT",
         }
     }
 }
@@ -102,6 +111,7 @@ fn test_weapon_fields(options: &TestWeapon) -> Vec<FixtureArg> {
     );
 
     fields[14] = int(options.bullets_per_round);
+    fields[16] = int(options.rounds_per_clip);
     fields[17] = int(options.max_rounds_per_burst);
     fields[18] = float(options.min_spread);
     fields[19] = float(options.max_spread);
@@ -121,7 +131,7 @@ fn test_weapon_fields(options: &TestWeapon) -> Vec<FixtureArg> {
 fn test_weapon_seed(options: &TestWeapon) -> Vec<u8> {
     let mut args = test_weapon_fields(options);
 
-    args.push(symbol("TASKTYPE_GUNSHOT"));
+    args.push(symbol(options.projectile_task_type));
 
     build_script(&[flat_call("DefineWeaponType", args)])
 }
@@ -132,7 +142,7 @@ fn test_weapon_config(options: &TestWeapon) -> Vec<u8> {
 
     args.extend(test_weapon_fields(options));
     args.extend([
-        symbol("TASKTYPE_GUNSHOT"),
+        symbol(options.projectile_task_type),
         symbol("TASKTYPE_GUN"),
         symbol("TRUE"),
     ]);
@@ -378,6 +388,83 @@ fn automatic_loop_session() -> (TempDir, GameplaySession) {
     test_session(&options, true, &sounds, false)
 }
 
+/// Builds one synthetic knife weapon definition with random fire samples.
+fn knife_weapon() -> TestWeapon {
+    TestWeapon {
+        rounds_per_clip: -1,
+        max_rounds_per_burst: 1,
+        rounds_per_minute: 150,
+        casing_model: "",
+        fire_sound: "knife_1",
+        fire_sound_loop_end: "knife_2",
+        projectile_task_type: "TASKTYPE_KNIFESTAB",
+        ..TestWeapon::default()
+    }
+}
+
+/// Builds one synthetic knife session with knife and AI hit sound definitions.
+fn knife_session(with_agent: bool) -> (TempDir, GameplaySession) {
+    let sounds = [
+        ("knife_1", "KNIFE_ONE", false),
+        ("knife_2", "KNIFE_TWO", false),
+        ("ai_hit_1", "AI_HIT_ONE", false),
+        ("ai_hit_2", "AI_HIT_TWO", false),
+        ("ai_hit_3", "AI_HIT_THREE", false),
+        ("stab_01", "STAB_ONE", false),
+    ];
+
+    test_session(&knife_weapon(), false, &sounds, with_agent)
+}
+
+/// Drains transient effect sound sample keys from a session.
+fn drain_sound_keys(session: &mut GameplaySession) -> Vec<String> {
+    session
+        .drain_transient_sound_requests()
+        .into_iter()
+        .map(|request| request.sample_key)
+        .collect()
+}
+
+/// Builds synthetic knife `FireAnim1..3` clip durations matching retail lengths.
+fn test_knife_clip_durations() -> WeaponFireClipDurations {
+    WeaponFireClipDurations {
+        primary: 0.7,
+        secondary: 0.7,
+        tertiary: 0.833_333_3,
+    }
+}
+
+/// Installs synthetic knife `FireAnim1..3` clip durations for the active weapon.
+fn install_knife_clip_durations(session: &mut GameplaySession, durations: WeaponFireClipDurations) {
+    let weapon_id = session.player_weapon().expect("weapon").weapon_id;
+
+    session.set_weapon_action_clip_durations(std::collections::BTreeMap::from([(
+        weapon_id, durations,
+    )]));
+}
+
+/// Steps neutral knife cooldown ticks while keeping fire held.
+fn step_knife_fire_cooldown(session: &mut GameplaySession, fire: PlayerInput) {
+    for _ in 0..11 {
+        step_input(session, fire);
+    }
+}
+
+/// Fires one stab, asserts its variant clip, releases, and steps neutral ticks.
+fn step_knife_stab_after_release(
+    session: &mut GameplaySession,
+    neutral_ticks: usize,
+    weapon_clip: i32,
+) {
+    step_fire(session);
+    assert_player_clips(session, weapon_clip, 21);
+    release_trigger(session);
+
+    for _ in 0..neutral_ticks {
+        step_input(session, PlayerInput::default());
+    }
+}
+
 /// Grants reserve ammo and installs one authored reload clip duration.
 fn install_reload_fixture(session: &mut GameplaySession, clip_seconds: f32) {
     let weapon_id = session.player_weapon().expect("weapon").weapon_id;
@@ -569,6 +656,127 @@ fn single_shot_weapon_uses_both_loaded_fire_samples() {
 
     assert!(keys.contains("FIRE_SINGLE"));
     assert!(keys.contains("FIRE_END"));
+}
+
+#[test]
+fn knife_stab_plays_loaded_fire_sound_without_tracer_or_casing() {
+    let (_temp, mut session) = knife_session(false);
+    let mut keys = std::collections::BTreeSet::new();
+
+    for _ in 0..20 {
+        let effects = fire_once(&mut session);
+
+        assert_eq!(tracer_count(&effects), 0);
+        assert!(session.effect_model_descriptors().is_empty());
+        keys.extend(drain_sound_keys(&mut session));
+        release_trigger(&mut session);
+    }
+
+    assert!(keys.contains("KNIFE_ONE"));
+    assert!(keys.contains("KNIFE_TWO"));
+}
+
+#[test]
+fn knife_stab_world_hit_leaves_no_material_effects_or_sounds() {
+    let (_temp, mut session) = knife_session(false);
+    let world = material_wall_ahead_world(&session, 5.0, 0);
+
+    let effects = session
+        .step(
+            &PlayerInput {
+                fire: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &world,
+        )
+        .expect("knife wall hit")
+        .effects;
+
+    assert!(effects.is_empty(), "{effects:?}");
+
+    let sounds = drain_sound_keys(&mut session);
+    assert!(
+        sounds
+            .iter()
+            .all(|key| key == "KNIFE_ONE" || key == "KNIFE_TWO"),
+        "{sounds:?}"
+    );
+}
+
+#[test]
+fn knife_stab_actor_hit_damages_and_plays_stab_sound_without_decal() {
+    let (_temp, mut session) = knife_session(true);
+    let before = agent_health(&session);
+
+    session.set_actor_collision_bounds(actor_bounds_for_ray(&session, 5.0, 0.0, 0.5));
+
+    let effects = fire_once(&mut session);
+
+    assert!(agent_health(&session) < before);
+    assert!(
+        effects
+            .iter()
+            .all(|descriptor| !matches!(descriptor, EffectDescriptor::Decal { .. })),
+        "{effects:?}"
+    );
+
+    let sounds = drain_sound_keys(&mut session);
+    assert!(
+        sounds
+            .iter()
+            .any(|key| { matches!(key.as_str(), "AI_HIT_ONE" | "AI_HIT_TWO" | "AI_HIT_THREE") }),
+        "{sounds:?}"
+    );
+    assert!(sounds.iter().any(|key| key == "STAB_ONE"), "{sounds:?}");
+}
+
+#[test]
+fn knife_animation_variants_follow_retail_burst_cycle() {
+    let (_temp, mut session) = knife_session(false);
+
+    install_knife_clip_durations(&mut session, test_knife_clip_durations());
+
+    let fire = PlayerInput {
+        fire: true,
+        ..PlayerInput::default()
+    };
+
+    step_input(&mut session, fire);
+    assert_player_clips(&session, 12, 21);
+
+    step_knife_fire_cooldown(&mut session, fire);
+    step_input(&mut session, fire);
+    assert_player_clips(&session, 13, 21);
+
+    step_knife_fire_cooldown(&mut session, fire);
+    step_input(&mut session, fire);
+    assert_player_clips(&session, 14, 21);
+
+    let serial_after_third = session.player_animation_serial();
+
+    for _ in 0..24 {
+        step_input(&mut session, fire);
+    }
+
+    assert_eq!(session.player_animation_serial(), serial_after_third);
+    assert_player_clips(&session, 14, 21);
+
+    step_input(&mut session, fire);
+    assert_eq!(session.player_animation_serial(), serial_after_third + 1);
+    assert_player_clips(&session, 12, 21);
+}
+
+#[test]
+fn knife_animation_variants_continue_across_trigger_release_before_completion() {
+    let (_temp, mut session) = knife_session(false);
+
+    install_knife_clip_durations(&mut session, test_knife_clip_durations());
+    step_knife_stab_after_release(&mut session, 12, 12);
+    step_knife_stab_after_release(&mut session, 12, 13);
+    step_knife_stab_after_release(&mut session, 40, 14);
+    step_fire(&mut session);
+    assert_player_clips(&session, 12, 21);
 }
 
 #[test]
