@@ -58,6 +58,16 @@ pub struct GameplaySessionMissionContext {
     pub(super) sounds: Option<SoundCatalog>,
 }
 
+/// Destructible world-object damage and destruction state for one mission attempt.
+#[derive(Debug, Default)]
+pub(super) struct GameplaySessionBreakableState {
+    /// Destructible world-object placement tags broken in this mission attempt.
+    pub(super) broken_objects: BTreeSet<u32>,
+
+    /// Remaining hit points for damaged destructible placements.
+    pub(super) health: BTreeMap<u32, u32>,
+}
+
 /// Mutable mission agent, spawn, pickup and sound state for a gameplay session.
 #[derive(Debug)]
 pub struct GameplaySessionDynamicState {
@@ -94,8 +104,8 @@ pub struct GameplaySessionDynamicState {
     /// Loaded electric-fence shock volumes in mission task order.
     pub(super) fence_hazards: Vec<crate::player::FenceHazard>,
 
-    /// Destructible world-object placement tags broken in this mission attempt.
-    pub(super) broken_world_objects: BTreeSet<u32>,
+    /// Destructible world-object damage and destruction state.
+    pub(super) breakables: GameplaySessionBreakableState,
 }
 
 /// Active automatic-weapon looping sound state.

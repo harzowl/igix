@@ -170,6 +170,17 @@ fn fence_geometry_rejects_mismatched_raw_task_and_boundaries() {
     assert!(!fence.contains_point(WorldVector::new(0.0, 3.1, 0.0)));
 }
 
+/// Steps neutral ticks and asserts the player takes no further fence shock.
+fn assert_fence_shock_disabled(session: &mut GameplaySession, world: &CollisionWorld, health: f32) {
+    for _ in 0..46 {
+        let frame = session
+            .step(&PlayerInput::default(), &[], world)
+            .expect("post-break fence tick");
+
+        assert!((frame.player.hud.health - health).abs() < 1.0e-6);
+    }
+}
+
 /// Builds one tagged wall directly ahead of the player camera.
 fn tagged_wall_ahead(session: &GameplaySession, tag: u32) -> CollisionWorld {
     let pose = session.camera_pose();
@@ -236,24 +247,39 @@ fn destroyed_fence_stops_shocking_player_and_emits_shards() {
     session.set_fence_hazards(vec![horizontal_fence(raw_task_index)]);
     session.set_breakable_objects(vec![breakable_fence(raw_task_index, position)]);
 
-    let world = tagged_wall_ahead(&session, 9);
-    let frame = session
-        .step(
-            &PlayerInput {
-                fire: true,
-                ..PlayerInput::default()
-            },
-            &[],
-            &world,
-        )
-        .expect("fence shot tick");
+    let input = PlayerInput {
+        fire: true,
+        ..PlayerInput::default()
+    };
 
-    assert!((frame.player.hud.health - 3.0).abs() < 1.0e-6);
+    for _ in 0..2 {
+        let world = tagged_wall_ahead(&session, 9);
+
+        session
+            .step(&input, &[], &world)
+            .expect("non-lethal fence hit tick");
+
+        assert!(session.broken_world_object_tags().is_empty());
+
+        for _ in 0..10 {
+            session
+                .step(&PlayerInput::default(), &[], &world)
+                .expect("fence weapon cooldown tick");
+        }
+    }
+
+    let world = tagged_wall_ahead(&session, 9);
+    let frame = session.step(&input, &[], &world).expect("fence shot tick");
+    let health_after_break = frame.player.hud.health;
+
     assert_eq!(session.broken_world_object_tags(), vec![9]);
+    assert!((health_after_break - 2.5).abs() < 1.0e-6);
     assert!(
         session
             .effect_model_descriptors()
             .iter()
             .any(|descriptor| descriptor.model_name == "fence_shard_test")
     );
+
+    assert_fence_shock_disabled(&mut session, &world, health_after_break);
 }

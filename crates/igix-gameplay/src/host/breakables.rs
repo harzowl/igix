@@ -5,6 +5,14 @@ use crate::systems::{BreakableKind, BreakableObject};
 
 use super::GameplaySession;
 
+/// Number of player hits required to destroy one breakable world object.
+fn breakable_hit_points(kind: BreakableKind) -> u32 {
+    match kind {
+        BreakableKind::Glass => 1,
+        BreakableKind::Fence => 3,
+    }
+}
+
 impl GameplaySession {
     /// Installs host-resolved destructible world-object descriptors.
     pub fn set_breakable_objects(&mut self, objects: Vec<BreakableObject>) {
@@ -19,7 +27,8 @@ impl GameplaySession {
     pub fn broken_world_object_tags(&self) -> Vec<u32> {
         self.state
             .dynamic_state
-            .broken_world_objects
+            .breakables
+            .broken_objects
             .iter()
             .copied()
             .collect()
@@ -29,7 +38,8 @@ impl GameplaySession {
     fn broken_breakable_objects(&self) -> impl Iterator<Item = &BreakableObject> {
         self.state
             .dynamic_state
-            .broken_world_objects
+            .breakables
+            .broken_objects
             .iter()
             .filter_map(|tag| {
                 self.session_runtime
@@ -61,18 +71,19 @@ impl GameplaySession {
         })
     }
 
-    /// Marks one breakable placement destroyed and emits its shatter effects.
+    /// Applies one player hit and destroys the placement at zero health.
     pub(super) fn break_world_object(
         &mut self,
         placement_tag: u32,
         hit_point: WorldVector,
         direction: WorldVector,
     ) {
-        if !self
+        if self
             .state
             .dynamic_state
-            .broken_world_objects
-            .insert(placement_tag)
+            .breakables
+            .broken_objects
+            .contains(&placement_tag)
         {
             return;
         }
@@ -87,6 +98,46 @@ impl GameplaySession {
             return;
         };
 
+        if self.remaining_world_object_health(placement_tag, breakable_hit_points(object.kind)) > 0
+        {
+            return;
+        }
+
+        self.state
+            .dynamic_state
+            .breakables
+            .health
+            .remove(&placement_tag);
+        self.state
+            .dynamic_state
+            .breakables
+            .broken_objects
+            .insert(placement_tag);
+        self.spawn_world_object_break(&object, hit_point, direction);
+    }
+
+    /// Decrements and returns one damaged placement's remaining hit points.
+    fn remaining_world_object_health(&mut self, placement_tag: u32, max_hits: u32) -> u32 {
+        let remaining = self
+            .state
+            .dynamic_state
+            .breakables
+            .health
+            .entry(placement_tag)
+            .or_insert(max_hits);
+
+        *remaining = remaining.saturating_sub(1);
+
+        *remaining
+    }
+
+    /// Emits shard fragments and authored shatter sound for one broken object.
+    fn spawn_world_object_break(
+        &mut self,
+        object: &BreakableObject,
+        hit_point: WorldVector,
+        direction: WorldVector,
+    ) {
         self.session_effects.effects.spawn_breakable_shards(
             &object.source.shards,
             object.position,

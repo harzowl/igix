@@ -26,7 +26,7 @@ mod profile_options;
 mod setup;
 mod stationary_gun;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use igix_assets::DataRoot;
 use igix_core::MissionPath;
@@ -244,7 +244,7 @@ impl GameplaySession {
                     pickups,
                     runtime_trackers: GameplaySessionRuntimeTrackers::default(),
                     fence_hazards: Vec::new(),
-                    broken_world_objects: BTreeSet::new(),
+                    breakables: Default::default(),
                 },
                 sound_state: GameplaySessionSoundState {
                     pending_sound_requests: Vec::new(),
