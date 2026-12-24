@@ -1,7 +1,7 @@
 //! Shared lighting and fog uniform builders fed by the static world scene.
 
 use bevy::math::Vec4;
-use igix_world::{AlphaTest, MaterialDrawState, WorldScene};
+use igix_world::{AlphaTest, BlendMode, MaterialDrawState, WorldScene};
 
 use crate::fog::terrain_fog_rate;
 use crate::material::model::ModelUniform;
@@ -80,6 +80,11 @@ impl ModelLighting {
         } else {
             0.0
         };
+        let additive = if state.blend == BlendMode::Additive {
+            1.0
+        } else {
+            0.0
+        };
 
         ModelUniform {
             ambient,
@@ -94,6 +99,7 @@ impl ModelLighting {
                 if state.two_stage_texture { 1.0 } else { 0.0 },
             ),
             lightmap: crate::vectors::vec4_xyz(0.0, 0.0, self.mip_bias),
+            blend: crate::vectors::vec4_xy(additive, 0.0),
         }
     }
 }

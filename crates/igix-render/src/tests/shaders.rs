@@ -110,6 +110,12 @@ fn assert_model_shader_features(model: &str) {
     assert!(model.contains("view_from_world"));
     assert!(model.contains("exp(-depth * material.fog.x)"));
     assert!(model.contains("input.fog_factor"));
+    assert!(model.contains("material.blend.x > 0.5"));
+    assert!(
+        model.contains(
+            "return vec4<f32>(clamp(fogged * alpha, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0);"
+        )
+    );
 }
 
 #[test]

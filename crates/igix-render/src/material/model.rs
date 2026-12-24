@@ -34,6 +34,9 @@ pub(crate) struct ModelUniform {
 
     /// Baked lightmap enable in X and base-texture atlas enable in Y with reserved ZW.
     pub lightmap: Vec4,
+
+    /// Additive-overlay output flag in X with reserved YZW.
+    pub blend: Vec4,
 }
 
 /// Material asset for one textured model section instance.

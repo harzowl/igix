@@ -121,6 +121,27 @@ fn model_uniform_maps_lighting_alpha_test_and_fog_flags() {
 }
 
 #[test]
+fn additive_model_sections_zero_output_alpha_for_bevy_add_blend() {
+    let scene = fixture::synthetic_scene();
+    let lighting = ModelLighting::from_world(&scene);
+    let additive_state = MaterialDrawState::model_unlit_additive();
+    let additive_uniform = lighting.model_uniform(&additive_state);
+    let additive = ModelMaterial::new(
+        Handle::<Image>::default(),
+        Handle::<Image>::default(),
+        additive_state,
+        additive_uniform,
+    );
+    let opaque_uniform = lighting.model_uniform(&MaterialDrawState::model_section());
+
+    assert_eq!(additive_state.blend, BlendMode::Additive);
+    assert_eq!(additive.alpha_mode(), AlphaMode::Add);
+    assert_eq!(additive.uniform().blend.x, 1.0);
+    assert_eq!(additive.uniform().blend.y, 0.0);
+    assert_eq!(opaque_uniform.blend.x, 0.0);
+}
+
+#[test]
 fn model_and_terrain_fog_share_colour_rate_and_depth_curve() {
     let mut scene = fixture::synthetic_scene();
     let shared = igix_world::StaticLightCategory {
@@ -200,6 +221,7 @@ fn model_material_keeps_static_fog_constants() {
             fog: bevy::math::Vec4::new(lighting.fog_rate, 1.0, 0.0, 0.0),
             alpha: bevy::math::Vec4::ZERO,
             lightmap: bevy::math::Vec4::ZERO,
+            blend: bevy::math::Vec4::ZERO,
         },
     );
 

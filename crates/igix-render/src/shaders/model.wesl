@@ -13,6 +13,7 @@ struct ModelUniform {
     fog: vec4<f32>,
     alpha: vec4<f32>,
     lightmap: vec4<f32>,
+    blend: vec4<f32>,
 }
 
 @group(3) @binding(0) var<uniform> material: ModelUniform;
@@ -118,5 +119,8 @@ fn fragment(input: ModelVertexOutput) -> @location(0) vec4<f32> {
     }
     let display = clamp(shaded, vec3<f32>(0.0), vec3<f32>(1.0));
     let fogged = mix(material.fog_colour.rgb, display, input.fog_factor);
+    if (material.blend.x > 0.5) {
+        return vec4<f32>(clamp(fogged * alpha, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0);
+    }
     return vec4<f32>(clamp(fogged, vec3<f32>(0.0), vec3<f32>(1.0)), alpha);
 }
