@@ -414,6 +414,13 @@
 - Each traversed surface records its own distance, point, normal and material for effects.
 - Shots check terrain, world and actors segment by segment after each penetration step.
 - Glass attachment collision triangles join default world collision for bullet and camera queries.
+- A glass hit removes its render and collision and spawns loaded shard models.
+- Glass shatter plays one of the loaded `glass_crush_1..3` sounds.
+- A fence hit removes its render and collision and disables its shock hazard.
+- Fence destruction spawns loaded fence debris shard models.
+- Dynamic glass attachments remain on their moving parent placements.
+- Retry restores broken glass and fence placements and their collision.
+- No recovered fence destroy callback exists; fence destruction is an IGIX rule.
 - Undefined materials and impenetrable surfaces stop the remaining shot path.
 - A shot records at most ten world-surface interactions along its path.
 - Damage applies to agent health; dead soldiers mark flow `HumanSoldier_<id>.isDead`.
