@@ -364,7 +364,8 @@ impl GameplaySession {
     }
 
     /// Installs loaded character-model collision spheres keyed by soldier raw
-    /// task index. Firing at a living AI whose bounds are absent fails closed.
+    /// task index. Living AI without loaded bounds are not targetable; malformed
+    /// installed bounds still fail closed.
     pub fn set_actor_collision_bounds(
         &mut self,
         bounds: BTreeMap<usize, crate::systems::ActorCollisionBounds>,

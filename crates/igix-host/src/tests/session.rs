@@ -635,16 +635,17 @@ fn step_until_landing(
     false
 }
 
+/// Returns one loaded level's authored render-local spawn position.
+fn authored_spawn(level: &LoadedLevel) -> igix_gameplay::player::WorldVector {
+    let feet = level.world.geometry.spawn.feet_position();
+
+    igix_gameplay::player::WorldVector::new(f64::from(feet.x), f64::from(feet.y), f64::from(feet.z))
+}
+
 /// Loads level1 at its authored spawn body origin and returns starting camera y.
 fn level1_intro_session() -> (LoadedLevel, igix_gameplay::GameplaySession, f64) {
     let level = load_level("level1");
-    let feet = level.world.geometry.spawn.feet_position();
-    let spawn = igix_gameplay::player::WorldVector::new(
-        f64::from(feet.x),
-        f64::from(feet.y),
-        f64::from(feet.z),
-    );
-    let session = level_session(&level, spawn, 0.0);
+    let session = level_session(&level, authored_spawn(&level), 0.0);
     let start_y = session
         .camera_pose_with_world(&igix_gameplay::player::CollisionWorld::default())
         .position
@@ -851,4 +852,71 @@ fn retail_level9_world_magic_vertices_supply_grenade_contact_points() {
             vertices.len()
         );
     }
+}
+
+/// Builds a live level session with the same model anchors as app startup.
+fn live_level_session(level: &LoadedLevel) -> igix_gameplay::GameplaySession {
+    let yaw = f64::from(level.world.geometry.spawn.camera_yaw).to_degrees();
+    let mut session = level_session(level, authored_spawn(level), yaw);
+    let variants = &level.world.presentation.view_model.variants;
+    let points: std::collections::BTreeMap<i32, igix_gameplay::player::WorldVector> = variants
+        .iter()
+        .filter_map(|variant| {
+            let point = variant.weapon.magic_vertices.get(3)?;
+
+            Some((
+                variant.weapon_id,
+                igix_gameplay::player::WorldVector::new(
+                    f64::from(point.x),
+                    f64::from(point.y),
+                    f64::from(point.z),
+                ),
+            ))
+        })
+        .collect();
+
+    session.set_weapon_model_points(points.clone());
+    session.set_weapon_launch_points(points);
+    session.set_actor_collision_bounds(
+        crate::session::actor_collision_bounds(&level.world).expect("actor bounds"),
+    );
+    session.set_break_cutscene_key(true);
+
+    for _ in 0..4 {
+        step_default(&mut session, &level.collision);
+    }
+
+    session.set_break_cutscene_key(false);
+
+    session
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
+fn level4_guard_template_agents_do_not_block_player_fire_effects() {
+    let loaded = load_level("level4");
+    let mut session = live_level_session(&loaded);
+
+    session.look(0.0, -80.0);
+    step_default(&mut session, &loaded.collision);
+
+    let effects = session
+        .step(
+            &igix_gameplay::player::PlayerInput {
+                fire: true,
+                ..Default::default()
+            },
+            &[],
+            &loaded.collision,
+        )
+        .expect("fire step")
+        .effects;
+
+    assert!(
+        effects.iter().any(|descriptor| matches!(
+            descriptor,
+            igix_gameplay::systems::EffectDescriptor::Decal { .. }
+        )),
+        "{effects:?}"
+    );
 }

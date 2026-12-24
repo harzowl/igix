@@ -3,7 +3,7 @@
 use tempfile::TempDir;
 
 use crate::GameplaySession;
-use crate::player::{CollisionBox, CollisionWorld, PlayerInput, WorldVector};
+use crate::player::{CollisionBox, CollisionTriangle, CollisionWorld, PlayerInput, WorldVector};
 use crate::systems::{ActorCollisionBounds, AiAgentState, EffectDescriptor};
 use crate::tests::fixtures::{
     FixtureArg, ScriptCall, ammo_args, build_script, float, graph_args, int, nested,
@@ -1235,6 +1235,44 @@ fn wall_ahead_world(session: &GameplaySession, distance: f64) -> CollisionWorld 
     CollisionWorld::from_boxes(&[wall])
 }
 
+/// Builds a flat wall ahead of the player camera carrying one material id.
+fn material_wall_ahead_world(
+    session: &GameplaySession,
+    distance: f64,
+    material: i16,
+) -> CollisionWorld {
+    let pose = session.camera_pose();
+    let forward = pose.direction.normalized();
+    let right = side_direction(forward);
+    let up = WorldVector::vertical(1.0);
+    let center = pose.position.offset_by(forward.scale(distance));
+    let extent = 4.0;
+    let corner = |side: f64, rise: f64| {
+        center
+            .offset_by(right.scale(side * extent))
+            .offset_by(up.scale(rise * extent))
+    };
+    let first = corner(-1.0, -1.0);
+    let second = corner(1.0, -1.0);
+    let third = corner(1.0, 1.0);
+    let fourth = corner(-1.0, 1.0);
+
+    CollisionWorld::from_triangles(vec![
+        CollisionTriangle {
+            first,
+            second,
+            third,
+            material,
+        },
+        CollisionTriangle {
+            first,
+            second: third,
+            third: fourth,
+            material,
+        },
+    ])
+}
+
 /// Steps neutral ticks until an explosion with the expected radius and peak appears.
 fn wait_for_m203_blast(
     session: &mut GameplaySession,
@@ -1487,14 +1525,31 @@ fn loaded_actor_collision_bounds_drive_hitscan_hit_and_miss() {
 }
 
 #[test]
-fn player_hitscan_fails_closed_without_loaded_actor_bounds() {
+fn player_hitscan_skips_agents_without_loaded_bounds_and_emits_effects() {
     let (_temp, mut session) = actor_fire_session();
+    let world = material_wall_ahead_world(&session, 5.0, 0);
 
     session.set_actor_collision_bounds(std::collections::BTreeMap::new());
 
-    let error = fire_error(&mut session);
+    let effects = session
+        .step(
+            &PlayerInput {
+                fire: true,
+                ..PlayerInput::default()
+            },
+            &[],
+            &world,
+        )
+        .expect("fire step")
+        .effects;
 
-    assert_invalid_value_error(&error, "no loaded model bounds");
+    assert_eq!(tracer_count(&effects), 1);
+    assert!(
+        effects
+            .iter()
+            .any(|descriptor| matches!(descriptor, EffectDescriptor::Decal { texture, .. } if !texture.is_empty())),
+        "{effects:?}"
+    );
 }
 
 #[test]
@@ -1540,18 +1595,14 @@ fn m203_detonates_on_loaded_actor_collision_bounds() {
 }
 
 #[test]
-fn m203_actor_overlap_fails_closed_without_loaded_bounds() {
+fn m203_ignores_agents_without_loaded_bounds() {
     let (_temp, mut session) = m203_session_with_agent(&M203Extras::default(), 5);
     let world = CollisionWorld::default();
 
     session.set_actor_collision_bounds(std::collections::BTreeMap::new());
 
-    let result = step_alternate_fire(&mut session, &world).and_then(|_| {
-        session
-            .step(&PlayerInput::default(), &[], &world)
-            .map(|_| ())
-    });
-    let error = result.expect_err("missing actor bounds must fail closed");
-
-    assert_invalid_value_error(&error, "no loaded model bounds");
+    step_alternate_fire(&mut session, &world).expect("secondary fire");
+    session
+        .step(&PlayerInput::default(), &[], &world)
+        .expect("step without actor bounds");
 }

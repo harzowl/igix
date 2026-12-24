@@ -772,8 +772,12 @@ impl GameplaySession {
                 continue;
             }
 
+            // Guard-generator templates and unresolved soldier models can be
+            // living gameplay agents without a world placement or collision
+            // mesh. They have no hit sphere and must not abort shots against
+            // world surfaces or other rendered actors.
             let Some(raw_task_index) = agent.target.soldier_raw_task_index else {
-                return Err(actor_bounds_error("agent has no paired soldier placement"));
+                continue;
             };
             let Some(bounds) = self
                 .session_runtime
@@ -782,9 +786,7 @@ impl GameplaySession {
                 .get(&raw_task_index)
                 .copied()
             else {
-                return Err(actor_bounds_error(&format!(
-                    "living AI soldier task {raw_task_index} has no loaded model bounds"
-                )));
+                continue;
             };
             let valid = bounds.radius.is_finite()
                 && bounds.radius > 0.0
