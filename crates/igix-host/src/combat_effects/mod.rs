@@ -7,17 +7,16 @@
 pub(crate) mod geometry;
 mod parts;
 
-use bevy::camera::Camera3d;
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::mesh::Mesh;
 use bevy::prelude::{
     Assets, Camera, Commands, Entity, Handle, Image, Mesh3d, MeshMaterial3d, Projection, Query,
-    Res, ResMut, Resource, Transform, Visibility, With,
+    Res, ResMut, Resource, Transform, Visibility,
 };
 use igix_render::{EffectArtHandles, EffectMaterial};
 
-use crate::effect_policy::{effect_sort_bias, order_effect_descriptors};
+use crate::effect_policy::{ActiveCameraFilter, effect_sort_bias, order_effect_descriptors};
 use geometry::{EffectCameraView, unit_quad_mesh};
 use parts::EffectParts;
 
@@ -97,7 +96,7 @@ pub(crate) fn update_combat_effects(
     gameplay: Option<Res<ViewerGameplay>>,
     art: Option<Res<EffectArtHandles>>,
     mut visuals: ResMut<CombatEffectVisuals>,
-    cameras: Query<EffectCameraQuery, With<Camera3d>>,
+    cameras: Query<EffectCameraQuery, ActiveCameraFilter>,
     mut assets: EffectDrawContext<'_, '_>,
 ) {
     let _span = tracing::trace_span!("host_combat_effects").entered();
@@ -173,7 +172,7 @@ fn spawn_effect_descriptors(
 /// Resolves the active camera transform, vertical tangent and viewport height.
 fn active_effect_view(
     gameplay: Option<&ViewerGameplay>,
-    cameras: &Query<EffectCameraQuery, With<Camera3d>>,
+    cameras: &Query<EffectCameraQuery, ActiveCameraFilter>,
 ) -> EffectCameraView {
     let selected = cameras.iter().next();
     let transform = gameplay.filter(|gameplay| !gameplay.free_fly).map_or_else(

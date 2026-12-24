@@ -5,19 +5,20 @@ mod terrain;
 
 use std::collections::HashMap;
 
-use bevy::camera::Camera3d;
 use bevy::ecs::system::SystemParam;
 use bevy::mesh::{Indices, Mesh};
 use bevy::prelude::{
     Assets, Commands, Entity, Handle, Mesh3d, MeshMaterial3d, Projection, Query, Res, ResMut,
-    Resource, Time, Transform, Visibility, With,
+    Resource, Time, Transform, Visibility,
 };
 use igix_gameplay::flow::WeatherState;
 use igix_gameplay::player::{CollisionWorld, WorldVector};
 use igix_render::{EffectArtHandles, EffectMaterial, EffectTint, EffectUvRect};
 
 use crate::effect_mesh::{empty_line_list_mesh, empty_triangle_mesh};
-use crate::effect_policy::{EffectRenderPolicy, active_effect_camera, weather_sort_bias};
+use crate::effect_policy::{
+    ActiveCameraFilter, EffectRenderPolicy, active_effect_camera, weather_sort_bias,
+};
 use crate::gameplay::ViewerGameplay;
 
 pub(crate) use geometry::{WeatherBatch, WeatherCamera, WeatherParticleSimulation};
@@ -103,8 +104,8 @@ pub(crate) fn update_weather_effects(
     gameplay: Option<Res<ViewerGameplay>>,
     art: Option<Res<EffectArtHandles>>,
     time: Res<Time>,
-    cameras: Query<&Transform, With<Camera3d>>,
-    projections: Query<&Projection, With<Camera3d>>,
+    cameras: Query<&Transform, ActiveCameraFilter>,
+    projections: Query<&Projection, ActiveCameraFilter>,
     mut visuals: ResMut<WeatherVisuals>,
     mut assets: WeatherDrawContext<'_, '_>,
 ) {
@@ -143,8 +144,8 @@ fn spawn_weather_states(
     states: &[WeatherState],
     art: Option<&EffectArtHandles>,
     delta_seconds: f64,
-    cameras: &Query<&Transform, With<Camera3d>>,
-    projections: &Query<&Projection, With<Camera3d>>,
+    cameras: &Query<&Transform, ActiveCameraFilter>,
+    projections: &Query<&Projection, ActiveCameraFilter>,
     visuals: &mut WeatherVisuals,
     assets: &mut WeatherDrawContext<'_, '_>,
 ) {

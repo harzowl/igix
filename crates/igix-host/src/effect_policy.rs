@@ -1,12 +1,23 @@
 //! Explicit render-policy decisions for transient effect cards, decals, tracers and weather.
 
 use bevy::camera::Camera3d;
+use bevy::ecs::query::QueryFilter;
 use bevy::math::Vec3;
-use bevy::prelude::{Handle, Image, Query, Transform, With};
+use bevy::prelude::{Handle, Image, Query, Transform, With, Without};
 use igix_gameplay::systems::{EffectDescriptor, SmokeFadeMode};
 
 use crate::gameplay::ViewerGameplay;
-use igix_render::{EffectBlendMode, EffectMaterial, EffectTint, EffectUvRect};
+use igix_render::{EffectBlendMode, EffectMaterial, EffectTint, EffectUvRect, ViewModelCamera};
+
+/// Selects the main game camera while excluding the view-model overlay camera.
+#[derive(QueryFilter)]
+pub(crate) struct ActiveCameraFilter {
+    /// Requires a Bevy 3D camera.
+    camera: With<Camera3d>,
+
+    /// Excludes the dedicated view-model overlay camera.
+    view_model_camera: Without<ViewModelCamera>,
+}
 
 /// Base transparent sort key for weather after visible world transparent items.
 const WEATHER_TRANSPARENT_ORDER_KEY: f32 = 10_000.0;
@@ -172,7 +183,7 @@ pub(crate) fn weather_sort_bias() -> f32 {
 #[must_use]
 pub(crate) fn active_effect_camera(
     gameplay: Option<&ViewerGameplay>,
-    cameras: &Query<&Transform, With<Camera3d>>,
+    cameras: &Query<&Transform, ActiveCameraFilter>,
 ) -> Transform {
     if let Some(gameplay) = gameplay
         && !gameplay.free_fly

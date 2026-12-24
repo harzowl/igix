@@ -1,6 +1,7 @@
 //! Startup systems that initialize capture and spawn the camera and HUD.
 
 use bevy::asset::AssetServer;
+use bevy::camera::visibility::RenderLayers;
 use bevy::camera::{ClearColorConfig, CompositingSpace};
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::ecs::query::QueryData;
@@ -9,12 +10,15 @@ use bevy::math::Vec2;
 use bevy::prelude::Assets;
 use bevy::prelude::{
     Camera, Camera3d, Commands, Entity, Handle, Node, Res, ResMut, Single, Text, TextColor,
-    TextFont, TextShadow, UiRect, UiTargetCamera, Visibility, With, px,
+    TextFont, TextShadow, Transform, UiRect, UiTargetCamera, Visibility, With, px,
 };
 use bevy::render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection};
 use bevy::text::{Font, FontSize, FontSource};
 use bevy::window::{CursorOptions, PrimaryWindow, Window};
-use igix_render::{RenderPositionExt, RenderSceneData, baseline_projection};
+use igix_render::{
+    RenderPositionExt, RenderSceneData, VIEW_MODEL_RENDER_LAYER, ViewModelCamera,
+    baseline_projection,
+};
 use igix_world::SceneColor;
 
 use crate::cutscene_filter::CutsceneFilterMaterial;
@@ -215,22 +219,56 @@ fn spawn_camera(commands: &mut Commands, state: &ViewerState, scene: &RenderScen
     } else {
         Tonemapping::None
     };
+    let camera_entity = {
+        let mut entity = commands.spawn((
+            Camera3d::default(),
+            camera,
+            CompositingSpace::Srgb,
+            baseline_projection(),
+            tonemapping,
+            DebandDither::Disabled,
+            transform,
+            ViewerCamera,
+        ));
+
+        if let Some(grading) = grading.clone() {
+            entity.insert(grading);
+        }
+
+        entity.id()
+    };
+
+    spawn_view_model_camera(commands, transform, tonemapping, grading);
+
+    camera_entity
+}
+
+/// Spawns the overlay camera that renders first-person view-model batches on top of world effects.
+fn spawn_view_model_camera(
+    commands: &mut Commands,
+    transform: Transform,
+    tonemapping: Tonemapping,
+    grading: Option<ColorGrading>,
+) {
     let mut entity = commands.spawn((
         Camera3d::default(),
-        camera,
+        Camera {
+            order: 1,
+            clear_color: ClearColorConfig::None,
+            ..Camera::default()
+        },
         CompositingSpace::Srgb,
         baseline_projection(),
         tonemapping,
         DebandDither::Disabled,
         transform,
-        ViewerCamera,
+        RenderLayers::layer(VIEW_MODEL_RENDER_LAYER),
+        ViewModelCamera,
     ));
 
     if let Some(grading) = grading {
         entity.insert(grading);
     }
-
-    entity.id()
 }
 
 /// Builds camera color grading for a non-neutral display gamma.
