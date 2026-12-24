@@ -417,14 +417,14 @@
 - Glass accumulates each hit's loaded weapon `Damage Factor`.
 - Each pane rolls a random break threshold in `0.75..1.5` when initialized.
 - Reaching that threshold destroys the glass placement; damage below it leaves the glass intact.
-- QVM declares no glass or fence hit-point field; fence destruction remains an IGIX one-hit rule.
-- Destruction removes rendering and collision and disables fence shock hazards.
+- QVM declares no glass hit-point field; recovered glass hit handling supplies its threshold.
+- Glass destruction removes rendering and collision.
 - Glass shatter spawns subdivided double-sided shards and plays `glass_crush_1..3`.
-- Fence destruction spawns subdivided double-sided local debris shard models.
-- Breakable surfaces skip impact decals and dust so bullet holes do not remain.
+- Fences have no recovered shot-destruction behavior.
+- Fence models keep rendering, collision and electric shock hazards after hits.
+- Glass surfaces skip impact decals and dust so bullet holes do not remain.
 - Dynamic glass attachments remain on their moving parent placements.
-- Retry restores broken glass and fence placements, collision and fresh glass thresholds.
-- No recovered fence destroy callback exists; fence destruction is an IGIX rule.
+- Retry restores broken glass placements, collision and fresh glass thresholds.
 - Undefined materials and impenetrable surfaces stop the remaining shot path.
 - A shot records at most ten world-surface interactions along its path.
 - Damage applies to agent health; dead soldiers mark flow `HumanSoldier_<id>.isDead`.
