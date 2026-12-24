@@ -2,7 +2,7 @@
 
 use bevy::ecs::query::QueryData;
 use bevy::prelude::{Query, Res, Visibility};
-use igix_render::ViewModelWeapon;
+use igix_render::{ViewModelBatchLink, ViewModelWeapon};
 
 use crate::gameplay::ViewerGameplay;
 
@@ -13,7 +13,10 @@ pub(crate) struct ViewModelQuery {
     /// Weapon variant whose active flag reflects the gameplay weapon id.
     pub(crate) model: &'static mut ViewModelWeapon,
 
-    /// Visibility component toggled with the active variant selection.
+    /// Batch link identifying gun-flame batches hidden outside firing.
+    pub(crate) link: &'static ViewModelBatchLink,
+
+    /// Visibility component toggled with active and firing state.
     pub(crate) visibility: &'static mut Visibility,
 }
 
@@ -21,6 +24,16 @@ pub(crate) struct ViewModelQuery {
 #[must_use]
 pub(crate) fn view_model_weapon_active(active_weapon_id: Option<i32>, weapon_id: i32) -> bool {
     active_weapon_id == Some(weapon_id)
+}
+
+/// Reports whether one view-model batch should be visible this frame.
+#[must_use]
+pub(crate) fn view_model_batch_visible(
+    selected: bool,
+    muzzle_flash: bool,
+    firing_flash: bool,
+) -> bool {
+    selected && (!muzzle_flash || firing_flash)
 }
 
 /// Resolves one renderer variant's requested clip from active selection state.
@@ -50,6 +63,9 @@ struct ViewModelSync {
     /// Fire animation restart counter; increments once per shot.
     clip_serial: u64,
 
+    /// Whether the recovered player gun-flame overlay is visible.
+    muzzle_flash_visible: bool,
+
     /// Extra world-vertical offset from the recovered landing reaction.
     vertical_offset_metres: f32,
 }
@@ -63,6 +79,7 @@ impl ViewModelSync {
                 clip_id: None,
                 clip_loops: false,
                 clip_serial: 0,
+                muzzle_flash_visible: false,
                 vertical_offset_metres: 0.0,
             };
         }
@@ -73,6 +90,7 @@ impl ViewModelSync {
             .map(|runtime| runtime.weapon_id);
         let clips = gameplay.session.player_animation_clips();
         let clip_serial = gameplay.session.player_animation_serial();
+        let muzzle_flash_visible = gameplay.session.player_muzzle_flash_visible();
         let vertical_offset_metres = gameplay.session.camera_pose().view_model_offset_metres as f32;
 
         Self {
@@ -80,6 +98,7 @@ impl ViewModelSync {
             clip_id: clips.weapon_clip,
             clip_loops: clips.weapon_clip_loops,
             clip_serial,
+            muzzle_flash_visible,
             vertical_offset_metres,
         }
     }
@@ -97,13 +116,14 @@ pub(crate) fn update_player_view_model(
     let sync = ViewModelSync::from_gameplay(&gameplay);
 
     for mut item in &mut models {
-        apply_view_model_sync(&mut item.model, &mut item.visibility, sync);
+        apply_view_model_sync(&mut item.model, item.link, &mut item.visibility, sync);
     }
 }
 
-/// Applies one frame's active weapon, clip and visibility selection to a variant.
+/// Applies one frame's active weapon, clip and visibility selection to a batch.
 fn apply_view_model_sync(
     model: &mut ViewModelWeapon,
+    link: &ViewModelBatchLink,
     visibility: &mut Visibility,
     sync: ViewModelSync,
 ) {
@@ -131,7 +151,8 @@ fn apply_view_model_sync(
         model.vertical_offset_metres = sync.vertical_offset_metres;
     }
 
-    let target = if selected {
+    let target = if view_model_batch_visible(selected, link.muzzle_flash, sync.muzzle_flash_visible)
+    {
         Visibility::Visible
     } else {
         Visibility::Hidden
