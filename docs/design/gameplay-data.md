@@ -414,9 +414,8 @@
 - Each traversed surface records its own distance, point, normal and material for effects.
 - Shots check terrain, world and actors segment by segment after each penetration step.
 - Glass attachment collision triangles join default world collision for bullet and camera queries.
-- Breakable hits reduce object health before destruction: glass has one point and fences have three.
-- No recovered task field carries glass or fence health; that durability is an IGIX rule.
-- Reaching zero health removes rendering and collision and disables fence shock hazards.
+- QVM declares no glass or fence hit-point field; a hit destroys either placement.
+- Destruction removes rendering and collision and disables fence shock hazards.
 - Glass shatter spawns subdivided double-sided shards and plays `glass_crush_1..3`.
 - Fence destruction spawns subdivided double-sided local debris shard models.
 - Breakable surfaces skip impact decals and dust so bullet holes do not remain.
