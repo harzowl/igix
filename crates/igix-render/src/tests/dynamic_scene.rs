@@ -471,14 +471,46 @@ fn view_model_event_clip(app: &App) -> (i32, i32, f32, Vec<i32>) {
         .expect("view-model clip with authored animation triggers")
 }
 
-/// Finds one spawned batch entity belonging to the supplied weapon id.
-fn view_model_batch_entity(app: &mut App, weapon_id: i32) -> Entity {
+/// Finds one spawned batch entity belonging to the supplied weapon id and predicate.
+fn view_model_batch_entity(
+    app: &mut App,
+    weapon_id: i32,
+    matches: impl Fn(&ViewModelBatchLink) -> bool,
+) -> Entity {
     let mut batches = app.world_mut().query::<(Entity, &ViewModelBatchLink)>();
 
     batches
         .iter(app.world())
-        .find_map(|(entity, link)| (link.weapon_id == weapon_id).then_some(entity))
+        .find_map(|(entity, link)| (link.weapon_id == weapon_id && matches(link)).then_some(entity))
         .expect("view-model batch entity")
+}
+
+/// Finds one variant dynamic clip that changes a weapon-part pose over time.
+fn view_model_part_action_request(app: &App) -> (i32, i32, f32) {
+    view_model_variants(app)
+        .iter()
+        .find_map(|variant| {
+            let source = &variant.source;
+
+            if source.parts.is_empty() {
+                return None;
+            }
+
+            let stand = source.stand_clip();
+
+            source.loaded_clip_ids().into_iter().find_map(|clip| {
+                if clip == stand || source.clip_cyclic(clip) {
+                    return None;
+                }
+
+                let duration = source.clip_duration(clip)?;
+                let start = source.pose(clip, 0.0)?;
+                let later = source.pose(clip, duration * 0.33)?;
+
+                (start.parts != later.parts).then_some((variant.weapon_id, clip, duration))
+            })
+        })
+        .expect("view-model action clip changing dynamic weapon parts")
 }
 
 /// Applies one mutation to every spawned view-model entity of a weapon id.
@@ -522,6 +554,35 @@ fn view_model_test_app() -> App {
     app
 }
 
+/// Activates the target weapon, requests one clip and advances one frame.
+fn activate_view_model_clip(
+    app: &mut App,
+    weapon_id: i32,
+    clip_id: i32,
+    clip_loops: bool,
+    advance: Option<Duration>,
+) {
+    update_view_model_weapon(app, weapon_id, |weapon| {
+        weapon.active = true;
+    });
+    request_view_model_clip_with_loop(app, weapon_id, clip_id, clip_loops, 0);
+
+    if let Some(duration) = advance {
+        app.world_mut().resource_mut::<Time>().advance_by(duration);
+    }
+
+    app.update();
+}
+
+/// Asserts one spawned view-model batch mesh changed from its saved snapshot.
+fn assert_view_model_mesh_changed(app: &App, entity: Entity, before: &[[f32; 3]]) {
+    let after = mesh_positions(app, entity);
+
+    assert!(!before.is_empty());
+    assert_eq!(before.len(), after.len());
+    assert_ne!(before, after);
+}
+
 /// Asserts requesting a clip changes the spawned variant's sampled mesh.
 fn assert_view_model_clip_changes_pose(
     app: &mut App,
@@ -530,22 +591,11 @@ fn assert_view_model_clip_changes_pose(
     clip_loops: bool,
     advance: Option<Duration>,
 ) {
-    let entity = view_model_batch_entity(app, weapon_id);
+    let entity = view_model_batch_entity(app, weapon_id, |_| true);
     let before = mesh_positions(app, entity);
 
-    request_view_model_clip_with_loop(app, weapon_id, clip_id, clip_loops, 0);
-
-    if let Some(duration) = advance {
-        app.world_mut().resource_mut::<Time>().advance_by(duration);
-    }
-
-    app.update();
-
-    let after = mesh_positions(app, entity);
-
-    assert!(!before.is_empty());
-    assert_eq!(before.len(), after.len());
-    assert_ne!(before, after);
+    activate_view_model_clip(app, weapon_id, clip_id, clip_loops, advance);
+    assert_view_model_mesh_changed(app, entity, &before);
 }
 
 #[test]
@@ -568,7 +618,7 @@ fn view_model_animation_samples_loaded_clip_on_requested_weapon() {
 fn view_model_fire_serial_restarts_same_clip_at_keyframe_zero() {
     let mut app = view_model_test_app();
     let request = view_model_action_request(&app);
-    let entity = view_model_batch_entity(&mut app, request.weapon_id);
+    let entity = view_model_batch_entity(&mut app, request.weapon_id, |_| true);
 
     request_view_model_clip_with_loop(&mut app, request.weapon_id, request.clip_id, false, 1);
     app.world_mut()
@@ -625,6 +675,29 @@ fn view_model_movement_clip_starts_immediately_from_non_cyclic_stand() {
 
 #[test]
 #[ignore = "requires IGIX_CORPUS_DIR"]
+fn view_model_clip_playback_updates_dynamic_weapon_parts() {
+    let mut app = view_model_test_app();
+    let (weapon_id, clip_id, duration) = view_model_part_action_request(&app);
+    let entity = view_model_batch_entity(&mut app, weapon_id, |link| {
+        matches!(
+            link.part,
+            crate::scene::data::ViewModelBatchPart::WeaponPart { .. }
+        )
+    });
+    let before = mesh_positions(&app, entity);
+
+    activate_view_model_clip(
+        &mut app,
+        weapon_id,
+        clip_id,
+        false,
+        Some(Duration::from_secs_f32(duration * 0.33)),
+    );
+    assert_view_model_mesh_changed(&app, entity, &before);
+}
+
+#[test]
+#[ignore = "requires IGIX_CORPUS_DIR"]
 fn view_model_clip_playback_emits_authored_animation_triggers() {
     let mut app = view_model_test_app();
     let _ = app
@@ -633,14 +706,13 @@ fn view_model_clip_playback_emits_authored_animation_triggers() {
         .drain_triggers();
     let (weapon_id, clip_id, duration, expected) = view_model_event_clip(&app);
 
-    update_view_model_weapon(&mut app, weapon_id, |weapon| {
-        weapon.active = true;
-    });
-    request_view_model_clip_with_loop(&mut app, weapon_id, clip_id, false, 0);
-    app.world_mut()
-        .resource_mut::<Time>()
-        .advance_by(Duration::from_secs_f32(duration));
-    app.update();
+    activate_view_model_clip(
+        &mut app,
+        weapon_id,
+        clip_id,
+        false,
+        Some(Duration::from_secs_f32(duration)),
+    );
 
     let emitted = app
         .world_mut()

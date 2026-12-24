@@ -44,6 +44,16 @@ impl ViewModelPlan {
                 &mut batches,
             );
 
+            for (index, part) in variant.parts.iter().enumerate() {
+                append_part(
+                    &part.mesh,
+                    ViewModelBatchPart::WeaponPart { index },
+                    textures,
+                    meshes,
+                    &mut batches,
+                );
+            }
+
             if batches.is_empty() {
                 continue;
             }
@@ -83,7 +93,7 @@ fn append_part(
             state,
             part,
             section_index,
-            muzzle_flash: part == ViewModelBatchPart::Weapon
+            muzzle_flash: !matches!(part, ViewModelBatchPart::Hand)
                 && section.draw_state.blend == BlendMode::Additive,
         });
     }

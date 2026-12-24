@@ -581,6 +581,20 @@ fn transition_allowed(source: &ViewModelVariant, current: &ViewModelPlayback) ->
         .is_none_or(|duration| current.time_seconds >= duration)
 }
 
+/// Selects the posed sections matching one spawned view-model batch part.
+fn view_model_pose_sections<'a>(
+    pose: &'a igix_world::viewmodel::ViewModelPose,
+    part: ViewModelBatchPart,
+) -> Option<&'a [igix_world::viewmodel::ViewModelSectionPose]> {
+    let sections = match part {
+        ViewModelBatchPart::Hand => &pose.hand,
+        ViewModelBatchPart::Weapon => &pose.weapon,
+        ViewModelBatchPart::WeaponPart { index } => &pose.parts.get(index)?.sections,
+    };
+
+    Some(sections)
+}
+
 /// Writes one sampled view-model pose into every matching spawned batch mesh.
 fn apply_view_model_pose(
     source: &ViewModelVariant,
@@ -597,11 +611,9 @@ fn apply_view_model_pose(
             continue;
         }
 
-        let sections = match batch.link.part {
-            ViewModelBatchPart::Hand => &pose.hand,
-            ViewModelBatchPart::Weapon => &pose.weapon,
+        let Some(sections) = view_model_pose_sections(&pose, batch.link.part) else {
+            continue;
         };
-
         let Some(section) = sections.get(batch.link.section_index) else {
             continue;
         };

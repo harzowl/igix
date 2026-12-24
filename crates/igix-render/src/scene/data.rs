@@ -176,8 +176,14 @@ pub(crate) enum ViewModelBatchPart {
     /// HumanView arm and hand mesh.
     Hand,
 
-    /// Rigid weapon attached to the HumanView weapon bone.
+    /// Rigid weapon body attached to the HumanView weapon bone.
     Weapon,
+
+    /// Dynamic weapon attachment at one index in the variant part list.
+    WeaponPart {
+        /// Index into `ViewModelVariant::parts` and `ViewModelPose::parts`.
+        index: usize,
+    },
 }
 
 /// One camera-relative view-model material batch.
